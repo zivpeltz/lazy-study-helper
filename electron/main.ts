@@ -74,6 +74,11 @@ async function startBackend(): Promise<string> {
   throw new Error("No free port");
 }
 
+function windowIcon(): string | undefined {
+  const file = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "build", "icon.png");
+  return process.platform === "linux" && fs.existsSync(file) ? file : undefined;
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1440,
@@ -83,6 +88,8 @@ function createWindow() {
     show: false,
     title: "Lazy Study Helper",
     autoHideMenuBar: true,
+    // Installed builds get their icon from the installer; this covers `npm run app` on Linux.
+    ...(windowIcon() ? { icon: windowIcon() } : {}),
     webPreferences: { contextIsolation: true, sandbox: true },
   });
   win.once("ready-to-show", () => win?.show());

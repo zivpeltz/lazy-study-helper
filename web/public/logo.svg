@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Lazy Study Helper: an open book, sleepy z's drifting up, and an AI sparkle. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4f7cf0"/>
+      <stop offset="0.55" stop-color="#7b66e3"/>
+      <stop offset="1" stop-color="#c25cc4"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.28" cy="0.2" r="0.75">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e9e4ff"/>
+    </linearGradient>
+  </defs>
+  <rect width="100" height="100" rx="23" fill="url(#bg)"/>
+  <rect width="100" height="100" rx="23" fill="url(#glow)"/>
+
+  <!-- book: page edges underneath, then the two pages -->
+  <path d="M50 81 C41 76.5 30 75.5 17 77.5 L17 74 C30 72 41 73 50 77.5 C59 73 70 72 83 74 L83 77.5 C70 75.5 59 76.5 50 81 Z" fill="#2c2a7a" opacity="0.35"/>
+  <path d="M48.6 76 C40 71.2 29.5 70 18.5 71.8 L18.5 46.5 C29.5 44.7 40 46 48.6 51 Z" fill="url(#page)"/>
+  <path d="M51.4 76 C60 71.2 70.5 70 81.5 71.8 L81.5 46.5 C70.5 44.7 60 46 51.4 51 Z" fill="url(#page)"/>
+  <!-- a few lines of text on each page -->
+  <g stroke="#7b66e3" stroke-width="1.9" stroke-linecap="round" opacity="0.55" fill="none">
+    <path d="M24 53.2 C31 52.3 37.5 52.9 43.5 55.3"/>
+    <path d="M24 59.2 C31 58.3 37.5 58.9 43.5 61.3"/>
+    <path d="M24 65.2 C29 64.5 33 64.8 37 66"/>
+    <path d="M56.5 55.3 C62.5 52.9 69 52.3 76 53.2"/>
+    <path d="M56.5 61.3 C62.5 58.9 69 58.3 76 59.2"/>
+  </g>
+
+  <!-- z z z drifting up from the book -->
+  <g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round" transform="translate(-3 0)">
+    <path d="M55 38 h6 l-6 6.5 h6" stroke-width="2.6" opacity="0.75"/>
+    <path d="M64.5 26.5 h8.5 l-8.5 9 h8.5" stroke-width="3.2" opacity="0.9"/>
+    <path d="M76 12.5 h11 l-11 12 h11" stroke-width="3.8"/>
+  </g>
+
+  <!-- AI sparkle -->
+  <path d="M29 17 C30.2 24.5 31.5 25.8 39 27 C31.5 28.2 30.2 29.5 29 37 C27.8 29.5 26.5 28.2 19 27 C26.5 25.8 27.8 24.5 29 17 Z" fill="#fff"/>
+  <circle cx="40.5" cy="16.5" r="2.2" fill="#fff" opacity="0.8"/>
+</svg>

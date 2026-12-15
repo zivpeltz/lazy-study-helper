@@ -1,4 +1,6 @@
-# Lazy Study Helper
+<p align="center"><img src="web/public/logo.svg" width="112" alt="Lazy Study Helper logo"></p>
+
+<h1 align="center">Lazy Study Helper</h1>
 
 Catch up on a course from its slides alone. Open a lecture and read it slide by slide while an AI tutor explains each one next to it.
 

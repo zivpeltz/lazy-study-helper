@@ -10,15 +10,11 @@ import { UsageMeter } from "./UsageMeter";
 export function Logo({ small }: { small?: boolean }) {
   return (
     <Link to="/" className="flex items-center gap-2.5 group">
-      <div
-        className={cx(
-          "grid place-items-center rounded-xl text-white shadow-card transition-transform group-hover:-rotate-6",
-          small ? "size-8" : "size-9",
-        )}
-        style={{ background: "linear-gradient(135deg, oklch(0.6 0.17 262), oklch(0.62 0.16 320))" }}
-      >
-        <span className={cx("font-display font-bold leading-none", small ? "text-[15px]" : "text-[17px]")}>z</span>
-      </div>
+      <img
+        src="/logo.svg"
+        alt=""
+        className={cx("rounded-[10px] shadow-card transition-transform group-hover:-rotate-6", small ? "size-8" : "size-9")}
+      />
       <div className="leading-none">
         <div className={cx("font-display font-semibold tracking-tight", small ? "text-[15px]" : "text-[17px]")}>Lazy Study Helper</div>
         {!small && <div className="text-[11px] text-muted mt-1">catch up on any course</div>}
