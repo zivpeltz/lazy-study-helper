@@ -38,12 +38,21 @@ export function findSoffice(): string | null {
     process.env.LSH_SOFFICE,
     "soffice",
     "libreoffice",
+    // Apps started from the Dock or Start menu often lack these folders on PATH.
     "/Applications/LibreOffice.app/Contents/MacOS/soffice",
+    path.join(os.homedir(), "Applications", "LibreOffice.app", "Contents", "MacOS", "soffice"),
+    "/opt/homebrew/bin/soffice",
+    "/usr/local/bin/soffice",
+    "/usr/bin/soffice",
+    "/snap/bin/libreoffice",
+    "/var/lib/flatpak/exports/bin/org.libreoffice.LibreOffice",
+    path.join(os.homedir(), ".local", "share", "flatpak", "exports", "bin", "org.libreoffice.LibreOffice"),
     "C:\\Program Files\\LibreOffice\\program\\soffice.exe",
+    "C:\\Program Files (x86)\\LibreOffice\\program\\soffice.exe",
   ].filter(Boolean) as string[];
   for (const c of candidates) {
     try {
-      execFileSync(c, ["--version"], { stdio: "ignore", timeout: 20000 });
+      execFileSync(c, ["--version"], { stdio: "ignore", timeout: 20000, windowsHide: true });
       return (sofficePath = c);
     } catch {
       /* try next */

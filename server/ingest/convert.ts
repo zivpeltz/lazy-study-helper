@@ -21,7 +21,7 @@ export function officeToPdf(input: string, outPdf: string): Promise<void> {
     const soffice = findSoffice();
     if (!soffice) {
       throw new Error(
-        "LibreOffice is needed to read PowerPoint/Word files. Install it (e.g. `sudo dnf install libreoffice` or `brew install --cask libreoffice`), or export the file to PDF.",
+        "LibreOffice is needed to read PowerPoint/Word files. Install it from libreoffice.org (or `brew install --cask libreoffice` on a Mac, your package manager on Linux), or export the file to PDF.",
       );
     }
     const outDir = fs.mkdtempSync(path.join(paths.tmp(), "conv-"));
@@ -29,6 +29,7 @@ export function officeToPdf(input: string, outPdf: string): Promise<void> {
     try {
       await run(soffice, [`-env:UserInstallation=${profile}`, "--headless", "--convert-to", "pdf", "--outdir", outDir, input], {
         timeout: 5 * 60_000,
+        windowsHide: true,
       });
       const produced = fs.readdirSync(outDir).find((f) => f.toLowerCase().endsWith(".pdf"));
       if (!produced) throw new Error("LibreOffice did not produce a PDF");

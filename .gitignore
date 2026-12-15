@@ -18,3 +18,5 @@ sample/
 .idea/
 .claude/
 *.log
+dist-electron/
+release/

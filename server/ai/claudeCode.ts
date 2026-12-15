@@ -2,7 +2,7 @@
 // requests count against the user's Claude subscription instead of API credits.
 // Built-in tools, MCP servers and user settings are all switched off: the CLI is used
 // as a plain "send these messages, get an answer" pipe.
-import { spawn, execFile } from "node:child_process";
+import { spawn, execFile, type ChildProcessWithoutNullStreams } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,26 +26,58 @@ export class CliError extends Error {
 // ---- finding the binary ----
 
 let found: string | null | undefined;
+const WIN = process.platform === "win32";
 
+/** Where the `claude` command lives, or null. On Windows this may be an npm `claude.cmd` shim. */
 export function findClaude(): string | null {
   if (found !== undefined) return found;
+  const home = os.homedir();
+  const pathDirs = (process.env.PATH ?? "").split(path.delimiter).filter(Boolean);
+  const names = WIN ? ["claude.exe", "claude.cmd"] : ["claude"];
   const candidates = [
     process.env.LSH_CLAUDE,
-    ...(process.env.PATH ?? "").split(path.delimiter).map((d) => d && path.join(d, process.platform === "win32" ? "claude.exe" : "claude")),
-    path.join(os.homedir(), ".local", "bin", "claude"),
-    path.join(os.homedir(), ".claude", "local", "claude"),
-    "/usr/local/bin/claude",
-    "/opt/homebrew/bin/claude",
+    ...names.flatMap((n) => pathDirs.map((d) => path.join(d, n))),
+    // The native installer and older local installs; apps started from the Dock or Start
+    // menu often don't have these folders on PATH.
+    path.join(home, ".local", "bin", WIN ? "claude.exe" : "claude"),
+    path.join(home, ".claude", "local", WIN ? "claude.exe" : "claude"),
+    ...(WIN
+      ? [process.env.APPDATA && path.join(process.env.APPDATA, "npm", "claude.cmd")]
+      : ["/usr/local/bin/claude", "/opt/homebrew/bin/claude", path.join(home, ".npm-global", "bin", "claude")]),
   ].filter((p): p is string => Boolean(p));
-  found = candidates.find((p) => {
-    try {
-      fs.accessSync(p, fs.constants.X_OK);
-      return fs.statSync(p).isFile();
-    } catch {
-      return false;
-    }
-  }) ?? null;
+  found =
+    candidates.find((p) => {
+      try {
+        if (!WIN) fs.accessSync(p, fs.constants.X_OK);
+        return fs.statSync(p).isFile();
+      } catch {
+        return false;
+      }
+    }) ?? null;
   return found;
+}
+
+/** The program and leading arguments that run `claude`.
+ *  Node can't start a `.cmd` file without a shell (and a shell would mangle our JSON
+ *  arguments), so for the npm shim we run the package's own entry point instead. */
+function claudeCommand(bin: string): { cmd: string; pre: string[]; env: NodeJS.ProcessEnv } {
+  if (!WIN || !bin.toLowerCase().endsWith(".cmd")) return { cmd: bin, pre: [], env: {} };
+  const pkgDir = path.join(path.dirname(bin), "node_modules", "@anthropic-ai", "claude-code");
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, "package.json"), "utf8"));
+    const rel = typeof pkg.bin === "string" ? pkg.bin : pkg.bin?.claude;
+    if (rel) {
+      const entry = path.join(pkgDir, rel);
+      if (/\.(c|m)?js$/i.test(entry)) {
+        // Inside the desktop app process.execPath is Electron; this makes it act as plain Node.
+        return { cmd: process.execPath, pre: [entry], env: { ELECTRON_RUN_AS_NODE: "1" } };
+      }
+      return { cmd: entry, pre: [], env: {} };
+    }
+  } catch {
+    /* fall through */
+  }
+  throw new CliError("Found claude.cmd but not the Claude Code package behind it. Install Claude Code with its native installer, or set LSH_CLAUDE to claude.exe.", 500);
 }
 
 /** Environment for the child: no API key (that would bill the API instead of the
@@ -72,7 +104,12 @@ export function cliStatus(): Promise<CliStatus> {
   if (!bin) return Promise.resolve({ available: false, loggedIn: false, plan: null, version: null, error: "The `claude` command wasn't found. Install Claude Code first." });
   const run = (args: string[]) =>
     new Promise<string>((resolve, reject) =>
-      execFile(bin, args, { env: childEnv(), timeout: 20_000 }, (err, stdout) => (err && !stdout ? reject(err) : resolve(stdout))),
+      {
+        const c = claudeCommand(bin);
+        execFile(c.cmd, [...c.pre, ...args], { env: { ...childEnv(), ...c.env }, timeout: 20_000, windowsHide: true }, (err, stdout) =>
+          err && !stdout ? reject(err) : resolve(stdout),
+        );
+      },
     );
   return Promise.all([run(["--version"]).catch(() => ""), run(["auth", "status"]).catch(() => "")]).then(([v, s]) => {
     let auth: { loggedIn?: boolean; subscriptionType?: string; authMethod?: string } = {};
@@ -268,7 +305,15 @@ function runOnce(req: CliRequest): Promise<CliResult> {
   const input = JSON.stringify({ type: "user", message: { role: "user", content: toSingleMessage(req.messages) } }) + "\n";
 
   return new Promise<CliResult>((resolve, reject) => {
-    const child = spawn(bin, args, { cwd: work, env: childEnv(), stdio: ["pipe", "pipe", "pipe"] });
+    let child: ChildProcessWithoutNullStreams;
+    try {
+      const c = claudeCommand(bin);
+      child = spawn(c.cmd, [...c.pre, ...args], { cwd: work, env: { ...childEnv(), ...c.env }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
+    } catch (e) {
+      fs.rm(work, { recursive: true, force: true }, () => {});
+      reject(e);
+      return;
+    }
     let buf = "";
     let stderr = "";
     let result: ResultEvent | null = null;

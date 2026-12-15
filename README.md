@@ -31,16 +31,65 @@ What it does:
 
 The course in these screenshots is a small sample deck made for the demo.
 
-## Run it
+## Install
 
-Requirements: Node.js 20+ and, for PowerPoint/Word files, [LibreOffice](https://www.libreoffice.org/) (`sudo dnf install libreoffice`, `sudo apt install libreoffice`, or `brew install --cask libreoffice`). PDFs work without it.
+Download the installer for your computer from the [latest release](https://github.com/zivpeltz/lazy-study-helper/releases/latest), follow the steps for your system below, then open **Settings → AI provider** in the app and connect one (see [AI providers](#ai-providers)).
+
+Two optional extras, on any system:
+
+- **[LibreOffice](https://www.libreoffice.org/download/)**, to open PowerPoint and Word files (`.pptx`, `.ppt`, `.docx`, …). PDFs work without it. The app finds LibreOffice in its usual install location.
+- **[Claude Code](https://code.claude.com/docs/en/setup)**, to use your Claude Pro/Max subscription instead of an API key. Install it, run `claude` once in a terminal and sign in. The app finds it on its own.
+
+The installers aren't signed with a paid Apple or Microsoft certificate, so Windows and macOS ask you to confirm the first time you open the app.
+
+### Windows
+
+1. Download `Lazy-Study-Helper-<version>-win-x64.exe` and run it.
+2. If Windows shows **"Windows protected your PC"**, click **More info → Run anyway**.
+3. Choose where to install it. The installer adds Start menu and desktop shortcuts.
+4. Open **Lazy Study Helper** from the Start menu.
+
+To uninstall, go to **Settings → Apps → Installed apps → Lazy Study Helper → Uninstall**. Your library in `%USERPROFILE%\.lazy-study-helper` is kept.
+
+### macOS
+
+1. Pick the right file. Click the Apple menu → **About This Mac**: if the chip is **Apple M1** or later, download `…-mac-arm64.dmg`; if it's **Intel**, download `…-mac-x64.dmg`.
+2. Open the `.dmg` and drag **Lazy Study Helper** into **Applications**.
+3. Open it once. macOS will say it can't check the app for malware. Click **Done**, then open **System Settings → Privacy & Security**, scroll down, and click **Open Anyway** next to "Lazy Study Helper was blocked". (On macOS 14 and older you can instead Control-click the app in Applications and choose **Open**.)
+4. If macOS says the app **"is damaged and can't be opened"**, that's the download quarantine flag. Run this in Terminal and open it again:
+
+   ```bash
+   xattr -dr com.apple.quarantine "/Applications/Lazy Study Helper.app"
+   ```
+
+LibreOffice on a Mac: `brew install --cask libreoffice`, or the download from libreoffice.org. To uninstall, drag the app from Applications to the Trash. Your library in `~/.lazy-study-helper` is kept.
+
+### Linux
+
+Pick one:
+
+- **AppImage** (any distro, no install): download `…-linux-x86_64.AppImage`, then
+  ```bash
+  chmod +x Lazy-Study-Helper-*.AppImage
+  ./Lazy-Study-Helper-*.AppImage
+  ```
+  If it complains about FUSE, run it with `--appimage-extract-and-run`, or install FUSE (`sudo apt install libfuse2` on Ubuntu/Debian).
+- **Debian, Ubuntu, Mint**: `sudo apt install ./Lazy-Study-Helper-*-linux-amd64.deb`
+- **Fedora, openSUSE**: `sudo dnf install ./Lazy-Study-Helper-*-linux-x86_64.rpm` (or `sudo zypper install …`)
+
+The `.deb` and `.rpm` add **Lazy Study Helper** to your app menu. LibreOffice comes from your package manager: `sudo apt install libreoffice` or `sudo dnf install libreoffice`.
+
+### Run from source (any system)
+
+You need [Node.js](https://nodejs.org/) 22 or newer. Then, in a terminal (PowerShell on Windows):
 
 ```bash
+git clone https://github.com/zivpeltz/lazy-study-helper.git
+cd lazy-study-helper
 npm install
-npm start            # builds the UI, starts the app, opens http://localhost:4317
+npm start            # builds the UI, starts the server, opens http://localhost:4317 in your browser
+npm run app          # or: the same thing in its own desktop window
 ```
-
-Then open **Settings → AI provider** and connect one (see [AI providers](#ai-providers)).
 
 To develop with hot reload, run `npm run dev` and open http://localhost:5317.
 
@@ -50,14 +99,26 @@ To try the app without real course files, generate a sample deck and textbook ch
 npx tsx scripts/make-sample.ts ./sample
 ```
 
+### Build the installers yourself
+
+`npm run dist` builds the installers for the system you're on into `release/` (Windows: `.exe`; macOS: `.dmg`; Linux: AppImage, `.deb` and, if `rpmbuild` is installed, `.rpm`).
+
+To publish a release for all three systems, bump `version` in `package.json`, commit, and push a tag:
+
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+
+[GitHub Actions](.github/workflows/release.yml) then builds on Windows, macOS and Linux and attaches every installer to a new release. **Run workflow** on the Actions tab builds them without publishing.
+
 ## Where your data lives
 
-Everything goes in `~/.lazy-study-helper/` (override with `LSH_DATA_DIR`). That includes courses, your files converted to PDF, rendered slide images, and the AI explanations, overviews and chats as JSON. API keys are stored in `settings.json` with owner-only permissions and are only sent to the provider they belong to. The server listens on `127.0.0.1` only.
+Everything goes in `~/.lazy-study-helper/` (on Windows `%USERPROFILE%\.lazy-study-helper`; override with `LSH_DATA_DIR`). That includes courses, your files converted to PDF, rendered slide images, and the AI explanations, overviews and chats as JSON. The desktop app and `npm start` share this folder, and the desktop app writes its log to `app.log` there. API keys are stored in `settings.json` with owner-only permissions and are only sent to the provider they belong to. The server listens on `127.0.0.1` only.
 
 | Env var | Default | Meaning |
 |---|---|---|
 | `LSH_DATA_DIR` | `~/.lazy-study-helper` | Library location |
-| `LSH_PORT` | `4317` | Server port |
+| `LSH_PORT` | `4317` | Server port (the desktop app moves to the next free port if it's taken) |
 | `LSH_SOFFICE` | auto-detected | Path to LibreOffice's `soffice` |
 | `ANTHROPIC_API_KEY` | none | Used if no Anthropic key is saved in Settings |
 | `OPENAI_API_KEY` | none | Used if no OpenAI key is saved in Settings |

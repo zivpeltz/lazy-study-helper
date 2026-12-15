@@ -1,0 +1,90 @@
+# Builds the desktop installers on Windows, macOS and Linux.
+# Push a tag like v0.2.0 to publish them as a GitHub release;
+# "Run workflow" on the Actions tab builds them without releasing (download them from the run).
+name: Build & release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux
+          - os: windows-latest
+            name: windows
+          - os: macos-latest
+            name: macos
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      # macOS builds both Apple Silicon and Intel apps on one (Apple Silicon) runner,
+      # so the Intel build of the canvas library has to be added by hand.
+      - name: Add Intel canvas library (macOS)
+        if: matrix.name == 'macos'
+        run: npm install --no-save --force "@napi-rs/canvas-darwin-x64@$(node -p "require('@napi-rs/canvas/package.json').version")"
+
+      - name: Install rpmbuild (Linux)
+        if: matrix.name == 'linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm
+
+      - run: npm run typecheck
+
+      - name: Build installers
+        run: npm run dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installers-${{ matrix.name }}
+          path: |
+            release/*.exe
+            release/*.dmg
+            release/*.AppImage
+            release/*.deb
+            release/*.rpm
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true
+          body: |
+            ## Download
+
+            | Your computer | File |
+            |---|---|
+            | **Windows** 10/11 | `Lazy-Study-Helper-…-win-x64.exe` |
+            | **Mac** with Apple Silicon (M1 and later) | `Lazy-Study-Helper-…-mac-arm64.dmg` |
+            | **Mac** with an Intel chip | `Lazy-Study-Helper-…-mac-x64.dmg` |
+            | **Linux** (any distro) | `Lazy-Study-Helper-…-linux-x86_64.AppImage` |
+            | **Linux** (Debian, Ubuntu, Mint) | `Lazy-Study-Helper-…-linux-amd64.deb` |
+            | **Linux** (Fedora, openSUSE) | `Lazy-Study-Helper-…-linux-x86_64.rpm` |
+
+            The apps aren't signed with a paid certificate, so Windows and macOS warn on first launch.
+            See [Install](https://github.com/zivpeltz/lazy-study-helper#install) for how to open them, and what else to install.
