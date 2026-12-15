@@ -10,6 +10,41 @@ import { api } from "../lib/api";
 import { keys } from "../lib/hooks";
 import { cx, textDir } from "../lib/util";
 import { Markdown } from "./Markdown";
+import katex from "katex";
+
+/** A term name that may contain inline $math$: render the math, keep the rest as text. */
+function TermName({ text }: { text: string }) {
+  const parts = text.split(/(\$[^$]+\$)/g).filter(Boolean);
+  return (
+    <>
+      {parts.map((p, i) =>
+        p.length > 2 && p.startsWith("$") && p.endsWith("$") ? (
+          <span
+            key={i}
+            dir="ltr"
+            className="term-math"
+            dangerouslySetInnerHTML={{ __html: katex.renderToString(p.slice(1, -1), { throwOnError: false }) }}
+          />
+        ) : (
+          <span key={i}>{p}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function Aliases({ list }: { list: string[] }) {
+  return (
+    <>
+      {list.map((a, i) => (
+        <span key={i}>
+          {i > 0 && " · "}
+          <TermName text={a} />
+        </span>
+      ))}
+    </>
+  );
+}
 
 // ---------------------------------------------------------------------------
 // Matching term names in text
@@ -29,7 +64,7 @@ export function buildMatcher(entries: GlossaryEntry[]): TermMatcher {
     for (const n of [e.term, ...e.aliases]) {
       const k = norm(n.trim());
       // Very short names ("SA", "in") would light up half the text.
-      if (k.length < 3 || /^\d+$/.test(k) || byName.has(k)) continue;
+      if (k.length < 3 || n.includes("$") || /^\d+$/.test(k) || byName.has(k)) continue;
       byName.set(k, e);
     }
   }
@@ -173,8 +208,8 @@ function TermCard({ entry, ctx, anchor, onEnter, onLeave }: { entry: GlossaryEnt
       <div className="flex items-start gap-2">
         <BookA className="size-4 text-accent mt-0.5 shrink-0" />
         <div className="min-w-0">
-          <div className="font-semibold text-[14.5px] leading-snug">{entry.term}</div>
-          {entry.aliases.length > 0 && <div className="text-[12px] text-muted mt-0.5">{entry.aliases.join(" · ")}</div>}
+          <div className="font-semibold text-[14.5px] leading-snug"><TermName text={entry.term} /></div>
+          {entry.aliases.length > 0 && <div className="text-[12px] text-muted mt-0.5"><Aliases list={entry.aliases} /></div>}
         </div>
       </div>
       <div className="mt-2 text-[13.5px] text-ink-2">
@@ -315,8 +350,8 @@ function TermRow({ entry, courseId, docs, editable }: { entry: GlossaryEntry; co
     <div className="group rounded-2xl bg-surface border border-line px-4 py-3 shadow-card" dir={dir}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
-          <div className="font-semibold text-[14px]">{entry.term}</div>
-          {entry.aliases.length > 0 && <div className="text-[12px] text-muted">{entry.aliases.join(" · ")}</div>}
+          <div className="font-semibold text-[14px]"><TermName text={entry.term} /></div>
+          {entry.aliases.length > 0 && <div className="text-[12px] text-muted"><Aliases list={entry.aliases} /></div>}
         </div>
         {editable && !editing && (
           <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition">

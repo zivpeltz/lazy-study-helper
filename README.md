@@ -1,6 +1,10 @@
 # Lazy Study Helper
 
-Catch up on a course from its slides alone. Open a lecture and read it slide by slide while an AI tutor explains each one next to it:
+Catch up on a course from its slides alone. Open a lecture and read it slide by slide while an AI tutor explains each one next to it.
+
+![The reader: a slide with numbered pointers, and its explanation beside it](docs/screenshots/reader.jpg)
+
+What it does:
 
 - **Plain-language explanation** of every slide, with a TL;DR and a "safe to skip" flag for title, agenda and admin slides.
 - **Numbered pointers drawn on the slide** that link to the parts of the explanation that discuss them.
@@ -13,6 +17,19 @@ Catch up on a course from its slides alone. Open a lecture and read it slide by 
 - **Everything is saved locally.** Each slide is explained once and kept, so you never pay twice.
 
 **Bring your own AI.** It works with a Claude subscription (through Claude Code), or an API key from Anthropic, OpenAI or Google Gemini, or any OpenAI-compatible server: OpenRouter, Groq, DeepSeek, Mistral, or a local model in Ollama or LM Studio. Without one you can still upload and read slides, but you won't get explanations.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Hovering a dictionary term inside an explanation](docs/screenshots/dictionary-hover.jpg) | ![The lecture overview tab](docs/screenshots/lecture-overview.jpg) |
+| **Dictionary hover cards**: a dotted term shows its meaning and the slides that teach it. | **Lecture overview**: what the lecture covers, its parts, and the matching book pages. |
+| ![Asking a follow-up question about a slide](docs/screenshots/ask.jpg) | ![The course dictionary page](docs/screenshots/dictionary.jpg) |
+| **Ask**: follow-up questions about the slide you're on. | **Course dictionary**: every key term, searchable and editable. |
+| ![A course with its lectures and reading material](docs/screenshots/course.jpg) | ![Choosing an AI provider in settings](docs/screenshots/settings.jpg) |
+| **A course**: lectures, readings and progress at a glance. | **Settings**: pick Claude, OpenAI, Gemini, or any OpenAI-compatible server. |
+
+The course in these screenshots is a small sample deck made for the demo.
 
 ## Run it
 

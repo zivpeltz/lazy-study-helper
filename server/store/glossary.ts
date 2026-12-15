@@ -30,10 +30,25 @@ export function splitTerm(raw: string): string[] {
   const names: string[] = [];
   let main = raw.trim();
   // Only "name (other name)": "FV(expr)" is notation, not two names.
-  const paren = main.match(/^(.*?\S)\s+[(（]([^()（）]+)[)）]\s*$/);
-  if (paren) {
-    main = paren[1].trim();
-    names.push(...paren[2].split(/[,;/]/).map((s) => s.trim()));
+  // Scan back from a closing paren to its balanced opener, so
+  // "Gradient ($\nabla L(w)$)" splits into "Gradient" and "$\nabla L(w)$".
+  if (/[)）]$/.test(main)) {
+    let depth = 0;
+    for (let i = main.length - 1; i >= 0; i--) {
+      const ch = main[i];
+      if (ch === ")" || ch === "）") depth++;
+      else if (ch === "(" || ch === "（") depth--;
+      if (depth === 0) {
+        const before = main.slice(0, i);
+        if (i > 0 && /\S\s+$/.test(before)) {
+          const inner = main.slice(i + 1, -1).trim();
+          main = before.trim();
+          // Math may contain commas; only split plain-text alternatives.
+          names.push(...(inner.includes("$") ? [inner] : inner.split(/[,;/]/).map((s) => s.trim())));
+        }
+        break;
+      }
+    }
   }
   const parts = main.split(/\s+\/\s+/).map((s) => s.trim());
   return [...parts, ...names].filter((n) => n.length >= 2 && n.length <= 80);
@@ -77,7 +92,7 @@ function merge(entries: GlossaryEntry[], terms: { term: string; definition: stri
       }
       existing.updatedAt = now;
     } else {
-      const entry: GlossaryEntry = { id: newId(), term: names[0], aliases: names.slice(1), definition: t.definition.trim(), sources: [source], updatedAt: now };
+      const entry: GlossaryEntry = { id: newId(), term: names[0], aliases: names.slice(1).filter((n, i, all) => termKey(n) !== termKey(names[0]) && all.findIndex((m) => termKey(m) === termKey(n)) === i), definition: t.definition.trim(), sources: [source], updatedAt: now };
       entries.push(entry);
       for (const n of names) byKey.set(termKey(n), entry);
     }
@@ -106,7 +121,10 @@ function rebuild(courseId: string): GlossaryFile {
 }
 
 export function getGlossary(courseId: string): GlossaryEntry[] {
-  return (load(courseId) ?? rebuild(courseId)).entries;
+  const entries = (load(courseId) ?? rebuild(courseId)).entries;
+  // Older files may list the term itself among its aliases.
+  for (const e of entries) e.aliases = e.aliases.filter((a) => termKey(a) !== termKey(e.term));
+  return entries;
 }
 
 /** Add the key terms of a freshly written explanation. */
