@@ -1,0 +1,393 @@
+import fs from "node:fs";
+import path from "node:path";
+import { Router } from "express";
+import multer from "multer";
+import { h, param } from "./util.ts";
+import { paths } from "../config.ts";
+import { exists } from "../store/fsutil.ts";
+import {
+  listCourses,
+  getCourse,
+  createCourse,
+  updateCourse,
+  deleteCourse,
+  addSection,
+  deleteSection,
+  saveCourse,
+  listDocs,
+  getDoc,
+  updateDoc,
+  deleteDoc,
+  getPages,
+  getOutline,
+  getProgress,
+  markViewed,
+  countExplained,
+  courseSummary,
+  docFiles,
+} from "../store/courses.ts";
+import { addDocument, ensurePageImage, reprocess, ensureChunks, DISPLAY_WIDTH, THUMB_WIDTH } from "../ingest/process.ts";
+import { invalidateIndex } from "../retrieval/retrieve.ts";
+import {
+  explainSlide,
+  getExplanation,
+  listExplained,
+  generateOverview,
+  getOverview,
+  getChat,
+  clearChat,
+  chatAboutSlide,
+  deckStats,
+  getGenProgress,
+} from "../ai/explain.ts";
+import { friendlyError } from "../ai/client.ts";
+import { getGlossary, deleteTerm, updateTerm } from "../store/glossary.ts";
+import { startJob, findRunning, pool } from "../jobs.ts";
+import type { DocRole, SectionKind } from "../../shared/types.ts";
+
+export const coursesRouter = Router();
+
+// ---- course dictionary ----
+coursesRouter.get(
+  "/:courseId/glossary",
+  h((req, res) => {
+    const courseId = param(req, "courseId");
+    getCourse(courseId);
+    const docs = Object.fromEntries(listDocs(courseId).map((d) => [d.id, d.title]));
+    res.json({ entries: getGlossary(courseId), docs });
+  }),
+);
+coursesRouter.patch(
+  "/:courseId/glossary/:termId",
+  h((req, res) => {
+    const e = updateTerm(param(req, "courseId"), param(req, "termId"), req.body ?? {});
+    if (!e) return res.status(404).json({ error: "No such term" });
+    res.json(e);
+  }),
+);
+coursesRouter.delete(
+  "/:courseId/glossary/:termId",
+  h((req, res) => {
+    deleteTerm(param(req, "courseId"), param(req, "termId"));
+    res.json({ ok: true });
+  }),
+);
+
+const upload = multer({ dest: path.join(paths.tmp(), "uploads"), limits: { fileSize: 500 * 1024 * 1024 } });
+const ROLES: DocRole[] = ["slides", "reading", "homework", "exam", "other"];
+const KINDS: SectionKind[] = ["lecture", "tutorial", "week", "topic", "other"];
+const IMAGE_WIDTHS = [THUMB_WIDTH, 640, 1200, DISPLAY_WIDTH, 2400];
+
+// ---------- courses ----------
+
+coursesRouter.get("/", h((_req, res) => res.json(listCourses().map(courseSummary))));
+
+coursesRouter.post(
+  "/",
+  h((req, res) => {
+    const b = req.body ?? {};
+    res.json(createCourse({ name: String(b.name ?? ""), code: b.code, description: b.description, hue: b.hue, explanationLanguage: b.explanationLanguage }));
+  }),
+);
+
+coursesRouter.get(
+  "/:courseId",
+  h((req, res) => {
+    const courseId = param(req, "courseId");
+    const course = getCourse(courseId);
+    const docs = listDocs(courseId);
+    const explained: Record<string, number> = {};
+    for (const d of docs) if (d.role === "slides") explained[d.id] = countExplained(courseId, d.id);
+    res.json({ course, docs, progress: getProgress(courseId), explained });
+  }),
+);
+
+coursesRouter.patch("/:courseId", h((req, res) => res.json(updateCourse(param(req, "courseId"), req.body ?? {}))));
+
+coursesRouter.delete(
+  "/:courseId",
+  h((req, res) => {
+    deleteCourse(param(req, "courseId"));
+    res.json({ ok: true });
+  }),
+);
+
+// ---------- sections ----------
+
+coursesRouter.post(
+  "/:courseId/sections",
+  h((req, res) => {
+    const kind = KINDS.includes(req.body?.kind) ? req.body.kind : "lecture";
+    res.json(addSection(param(req, "courseId"), String(req.body?.title ?? ""), kind));
+  }),
+);
+
+coursesRouter.patch(
+  "/:courseId/sections/:sectionId",
+  h((req, res) => {
+    const c = getCourse(param(req, "courseId"));
+    const s = c.sections.find((x) => x.id === param(req, "sectionId"));
+    if (!s) return res.status(404).json({ error: "Section not found" });
+    if (typeof req.body?.title === "string" && req.body.title.trim()) s.title = req.body.title.trim();
+    if (KINDS.includes(req.body?.kind)) s.kind = req.body.kind;
+    if (typeof req.body?.index === "number") {
+      c.sections = c.sections.filter((x) => x.id !== s.id);
+      c.sections.splice(Math.max(0, Math.min(c.sections.length, req.body.index)), 0, s);
+    }
+    res.json(saveCourse(c));
+  }),
+);
+
+coursesRouter.delete(
+  "/:courseId/sections/:sectionId",
+  h((req, res) => {
+    deleteSection(param(req, "courseId"), param(req, "sectionId"));
+    invalidateIndex(param(req, "courseId"));
+    res.json({ ok: true });
+  }),
+);
+
+// ---------- documents ----------
+
+coursesRouter.post(
+  "/:courseId/docs",
+  upload.array("files", 100),
+  h((req, res) => {
+    const courseId = param(req, "courseId");
+    getCourse(courseId);
+    const files = (req.files as Express.Multer.File[]) ?? [];
+    const sectionId = typeof req.body.sectionId === "string" && req.body.sectionId ? req.body.sectionId : null;
+    const role: DocRole = ROLES.includes(req.body.role) ? req.body.role : "slides";
+    const out = [];
+    const errors: { name: string; error: string }[] = [];
+    for (const f of files) {
+      // multer decodes names as latin1; restore UTF-8 (Hebrew file names etc.)
+      const name = Buffer.from(f.originalname, "latin1").toString("utf8");
+      try {
+        out.push(addDocument({ courseId, sectionId, role, filePath: f.path, originalName: name, move: true }));
+      } catch (e) {
+        errors.push({ name, error: e instanceof Error ? e.message : String(e) });
+        fs.rmSync(f.path, { force: true });
+      }
+    }
+    res.json({ added: out, errors });
+  }),
+);
+
+coursesRouter.get(
+  "/:courseId/docs/:docId",
+  h((req, res) => {
+    const courseId = param(req, "courseId");
+    const docId = param(req, "docId");
+    const doc = getDoc(courseId, docId);
+    res.json({ doc, pages: getPages(courseId, docId), outline: getOutline(courseId, docId), progress: getProgress(courseId)[docId] ?? null });
+  }),
+);
+
+coursesRouter.patch(
+  "/:courseId/docs/:docId",
+  h((req, res) => {
+    const courseId = param(req, "courseId");
+    const docId = param(req, "docId");
+    const b = req.body ?? {};
+    const patch: Record<string, unknown> = {};
+    if (typeof b.title === "string" && b.title.trim()) patch.title = b.title.trim();
+    if (ROLES.includes(b.role)) patch.role = b.role;
+    if (b.sectionId === null || typeof b.sectionId === "string") patch.sectionId = b.sectionId || null;
+    if (typeof b.order === "number") patch.order = b.order;
+    const doc = updateDoc(courseId, docId, patch);
+    if (doc.role !== "slides" && doc.status === "ready" && doc.kind === "pdf") ensureChunks(courseId, docId);
+    invalidateIndex(courseId);
+    res.json(doc);
+  }),
+);
+
+coursesRouter.delete(
+  "/:courseId/docs/:docId",
+  h((req, res) => {
+    deleteDoc(param(req, "courseId"), param(req, "docId"));
+    invalidateIndex(param(req, "courseId"));
+    res.json({ ok: true });
+  }),
+);
+
+coursesRouter.post("/:courseId/docs/:docId/reprocess", h((req, res) => res.json(reprocess(param(req, "courseId"), param(req, "docId")))));
+
+coursesRouter.get(
+  "/:courseId/docs/:docId/pages/:page.jpg",
+  h(async (req, res) => {
+    const courseId = param(req, "courseId");
+    const docId = param(req, "docId");
+    const page = Number(param(req, "page"));
+    const want = Number(req.query.w ?? DISPLAY_WIDTH);
+    const width = IMAGE_WIDTHS.reduce((best, w) => (Math.abs(w - want) < Math.abs(best - want) ? w : best), DISPLAY_WIDTH);
+    const doc = getDoc(courseId, docId);
+    if (doc.kind !== "pdf" || doc.status !== "ready") return res.status(404).end();
+    const file = await ensurePageImage(courseId, docId, page, width);
+    // maxAge via sendFile: only successful responses get cached, never an error.
+    res.sendFile(file, { dotfiles: "allow", maxAge: 86_400_000, cacheControl: true }); // the library lives in ~/.lazy-study-helper
+  }),
+);
+
+coursesRouter.get(
+  "/:courseId/docs/:docId/file",
+  h((req, res) => {
+    const courseId = param(req, "courseId");
+    const doc = getDoc(courseId, param(req, "docId"));
+    const f = docFiles(courseId, doc.id);
+    const file = exists(f.pdf) ? f.pdf : f.original(doc.ext);
+    res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(doc.title + path.extname(file))}`);
+    res.sendFile(file, { dotfiles: "allow" }); // the library lives in ~/.lazy-study-helper
+  }),
+);
+
+coursesRouter.post(
+  "/:courseId/docs/:docId/progress",
+  h((req, res) => res.json(markViewed(param(req, "courseId"), param(req, "docId"), Number(req.body?.page) || 1))),
+);
+
+// ---------- AI: overview, explanations, chat ----------
+
+const aiErr = (res: import("express").Response, err: unknown) => {
+  const e = friendlyError(err);
+  res.status(e.status).json({ error: e.message, code: e.code });
+};
+
+coursesRouter.get(
+  "/:courseId/docs/:docId/overview",
+  h((req, res) => {
+    // null (not 404) when there is none yet: it's an expected state, not an error.
+    res.json(getOverview(param(req, "courseId"), param(req, "docId")));
+  }),
+);
+
+coursesRouter.post(
+  "/:courseId/docs/:docId/overview",
+  h(async (req, res) => {
+    try {
+      res.json(await generateOverview(param(req, "courseId"), param(req, "docId"), { force: Boolean(req.body?.force) }));
+    } catch (err) {
+      aiErr(res, err);
+    }
+  }),
+);
+
+coursesRouter.get(
+  "/:courseId/docs/:docId/explanations",
+  h((req, res) => {
+    const courseId = param(req, "courseId");
+    const docId = param(req, "docId");
+    res.json({ items: listExplained(courseId, docId), stats: deckStats(courseId, docId), job: findRunning("explain-deck", docId) ?? null });
+  }),
+);
+
+coursesRouter.get(
+  "/:courseId/docs/:docId/explanations/:page",
+  h((req, res) => {
+    const courseId = param(req, "courseId");
+    const docId = param(req, "docId");
+    const page = Number(param(req, "page"));
+    res.json(getExplanation(courseId, docId, page));
+  }),
+);
+
+/** How far along a slide explanation is (null when nothing is running for it). */
+coursesRouter.get(
+  "/:courseId/docs/:docId/explanations/:page/progress",
+  h((req, res) => {
+    res.json(getGenProgress(param(req, "courseId"), param(req, "docId"), Number(param(req, "page"))));
+  }),
+);
+
+coursesRouter.post(
+  "/:courseId/docs/:docId/explanations/:page",
+  h(async (req, res) => {
+    try {
+      res.json(await explainSlide(param(req, "courseId"), param(req, "docId"), Number(param(req, "page")), { force: Boolean(req.body?.force) }));
+    } catch (err) {
+      aiErr(res, err);
+    }
+  }),
+);
+
+coursesRouter.post(
+  "/:courseId/docs/:docId/explain-all",
+  h((req, res) => {
+    const courseId = param(req, "courseId");
+    const docId = param(req, "docId");
+    const running = findRunning("explain-deck", docId);
+    if (running) return res.json(running);
+    const doc = getDoc(courseId, docId);
+    const done = new Set(listExplained(courseId, docId).map((e) => e.page));
+    const todo = Array.from({ length: doc.pageCount }, (_, i) => i + 1).filter((p) => !done.has(p));
+    const job = startJob(
+      { type: "explain-deck", title: `Explaining ${doc.title}`, courseId, docId, total: todo.length, message: "Reading the whole lecture first…" },
+      async (j) => {
+        const hadOverview = Boolean(getOverview(courseId, docId));
+        const ov = await generateOverview(courseId, docId, { signal: j.signal });
+        if (!hadOverview) j.addCost(ov.usage.costUsd);
+        let finished = 0;
+        let failures = 0;
+        let fatal: Error | null = null;
+        await pool(todo, 3, j.signal, async (page) => {
+          if (fatal) return;
+          try {
+            const e = await explainSlide(courseId, docId, page, { signal: j.signal });
+            j.addCost(e.usage.costUsd);
+          } catch (err) {
+            const fe = friendlyError(err);
+            if ([401, 402, 403].includes(fe.status) || fe.code === "model" || fe.code === "usage_limit") fatal = fe;
+            failures++;
+          }
+          finished++;
+          j.update({ done: finished, message: `Explained ${finished} of ${todo.length}${failures ? ` (${failures} failed)` : ""}` });
+        });
+        if (fatal) throw fatal;
+        j.update({ message: failures ? `Done, ${failures} slide(s) failed: open them to retry` : "All slides explained" });
+      },
+    );
+    res.json(job);
+  }),
+);
+
+coursesRouter.get(
+  "/:courseId/docs/:docId/chat/:page",
+  h((req, res) => res.json(getChat(param(req, "courseId"), param(req, "docId"), Number(param(req, "page"))))),
+);
+
+coursesRouter.delete(
+  "/:courseId/docs/:docId/chat/:page",
+  h((req, res) => {
+    clearChat(param(req, "courseId"), param(req, "docId"), Number(param(req, "page")));
+    res.json({ ok: true });
+  }),
+);
+
+/** Streams the answer as server-sent events: {delta} chunks, then {done} or {error}. */
+coursesRouter.post(
+  "/:courseId/docs/:docId/chat/:page",
+  h(async (req, res) => {
+    const question = String(req.body?.question ?? "").trim();
+    if (!question) return res.status(400).json({ error: "Empty question" });
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+    const ctrl = new AbortController();
+    res.on("close", () => {
+      if (!res.writableFinished) ctrl.abort();
+    });
+    const send = (obj: unknown) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
+    try {
+      const msg = await chatAboutSlide(
+        param(req, "courseId"),
+        param(req, "docId"),
+        Number(param(req, "page")),
+        question,
+        (delta) => send({ delta }),
+        ctrl.signal,
+      );
+      send({ done: true, message: msg });
+    } catch (err) {
+      send({ error: friendlyError(err).message });
+    }
+    res.end();
+  }),
+);

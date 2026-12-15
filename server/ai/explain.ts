@@ -1,0 +1,482 @@
+import fs from "node:fs";
+import path from "node:path";
+import type Anthropic from "@anthropic-ai/sdk";
+import { paths } from "../config.ts";
+import { readJson, writeJson, exists } from "../store/fsutil.ts";
+import { getCourse, getDoc, getPages, getOutline, getChunks, listDocs } from "../store/courses.ts";
+import { getSettings } from "../store/settings.ts";
+import { addTerms, glossaryNames } from "../store/glossary.ts";
+import { ensurePageImage } from "../ingest/process.ts";
+import { claudeImageSize } from "../ingest/pdf.ts";
+import { retrieve, materialDocs, materialToc } from "../retrieval/retrieve.ts";
+import { callJson, callStream, visionLimits, AiError, addUsage } from "./client.ts";
+import { slideSchema, slideJsonSchema, overviewSchema, overviewJsonSchema } from "./schemas.ts";
+import { SLIDE_SYSTEM, OVERVIEW_SYSTEM, CHAT_SYSTEM } from "./prompts.ts";
+import type { Box, ChatMessage, Citation, DeckOverview, DocRecord, PageInfo, Pointer, SlideExplanation, Usage } from "../../shared/types.ts";
+
+const files = (courseId: string, docId: string) => {
+  const dir = paths.ai(courseId, docId);
+  return {
+    dir,
+    overview: path.join(dir, "overview.json"),
+    slide: (n: number) => path.join(dir, `slide-${n}.json`),
+    chat: (n: number) => path.join(dir, `chat-${n}.json`),
+  };
+};
+
+const inflight = new Map<string, Promise<unknown>>();
+function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const hit = inflight.get(key);
+  if (hit) return hit as Promise<T>;
+  const p = fn().finally(() => inflight.delete(key));
+  inflight.set(key, p);
+  return p;
+}
+
+// Live progress of slide explanations being written, for the UI's progress bar.
+export interface GenProgress {
+  phase: "overview" | "reading" | "thinking" | "writing";
+  chars: number;
+  expected: number;
+  startedAt: number;
+}
+const progress = new Map<string, GenProgress>();
+
+export function getGenProgress(courseId: string, docId: string, page: number): GenProgress | null {
+  return progress.get(`slide:${courseId}:${docId}:${page}`) ?? null;
+}
+
+/** Typical length of the model's JSON answer for this deck (saved files carry ~25% extra fields). */
+function expectedChars(courseId: string, docId: string): number {
+  try {
+    const dir = paths.ai(courseId, docId);
+    const sizes = fs
+      .readdirSync(dir)
+      .filter((f) => /^slide-\d+\.json$/.test(f))
+      .slice(0, 40)
+      .map((f) => fs.statSync(path.join(dir, f)).size);
+    if (sizes.length) return Math.max(1200, Math.round((sizes.reduce((a, b) => a + b, 0) / sizes.length) * 0.75));
+  } catch {
+    /* no saved slides yet */
+  }
+  return 3500;
+}
+
+export function isGenerating(courseId: string, docId: string, page: number): boolean {
+  return inflight.has(`slide:${courseId}:${docId}:${page}`);
+}
+
+function language(courseId: string): string {
+  const course = getCourse(courseId);
+  const lang = course.explanationLanguage !== "auto" ? course.explanationLanguage : getSettings().defaultLanguage;
+  return lang && lang !== "auto"
+    ? `Write everything in ${lang}. Keep standard technical terms; you may add the original term in parentheses when the slides use a different language.`
+    : "Write in the same language as the slides (if they mix languages, use the main language of the slide text). Keep standard technical terms; when writing in Hebrew or Arabic you may add the English term in parentheses.";
+}
+
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
+
+/** Size to render a page at so Claude processes it without resizing (coordinates map 1:1). */
+async function aiImage(courseId: string, docId: string, page: PageInfo): Promise<{ data: string; w: number; h: number }> {
+  const s = getSettings();
+  const { maxEdge, maxTokens } = visionLimits(s.model, s.imageDetail);
+  const aspect = page.width / page.height || 16 / 9;
+  let [w] = claudeImageSize(4000, Math.round(4000 / aspect), maxEdge, maxTokens);
+  const heightFor = (width: number) => Math.round(width / aspect);
+  const fits = (width: number, height: number) =>
+    Math.ceil(width / 28) * 28 <= maxEdge && Math.ceil(height / 28) * 28 <= maxEdge && Math.ceil(width / 28) * Math.ceil(height / 28) <= maxTokens;
+  while (w > 100 && !fits(w, heightFor(w))) w--;
+  const file = await ensurePageImage(courseId, docId, page.index + 1, w);
+  return { data: fs.readFileSync(file).toString("base64"), w, h: heightFor(w) };
+}
+
+// ---------------------------------------------------------------------------
+// Lecture overview
+// ---------------------------------------------------------------------------
+
+export function getOverview(courseId: string, docId: string): DeckOverview | null {
+  return readJson<DeckOverview | null>(files(courseId, docId).overview, null);
+}
+
+export function generateOverview(courseId: string, docId: string, opts: { force?: boolean; signal?: AbortSignal } = {}): Promise<DeckOverview> {
+  if (!opts.force) {
+    const existing = getOverview(courseId, docId);
+    if (existing) return Promise.resolve(existing);
+  }
+  return once(`overview:${courseId}:${docId}`, async () => {
+    const course = getCourse(courseId);
+    const doc = getDoc(courseId, docId);
+    const pages = getPages(courseId, docId);
+    const section = course.sections.find((s) => s.id === doc.sectionId);
+    const budget = Math.max(250, Math.floor(60000 / Math.max(1, pages.length)));
+    const deckText = pages.map((p) => `--- Slide ${p.index + 1} ---\n${clip(p.text, budget) || "(no text: image only)"}`).join("\n");
+    const toc = materialToc(courseId, (id) => getOutline(courseId, id), doc.sectionId);
+
+    const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+    // Image-heavy decks (scans, handwriting): let the model see a sample of slides.
+    if (!doc.hasText && doc.kind === "pdf") {
+      const step = Math.max(1, Math.ceil(pages.length / 16));
+      for (let i = 0; i < pages.length; i += step) {
+        const file = await ensurePageImage(courseId, docId, i + 1, 640);
+        content.push({ type: "text", text: `Slide ${i + 1}:` });
+        content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: fs.readFileSync(file).toString("base64") } });
+      }
+    }
+    content.push({
+      type: "text",
+      text: [
+        `<course name="${course.name}"${course.code ? ` code="${course.code}"` : ""}/>`,
+        `<lecture file="${doc.title}"${section ? ` section="${section.title}"` : ""} slides="${pages.length}">`,
+        deckText,
+        `</lecture>`,
+        toc ? `<written_material>\n${toc}\n</written_material>` : `<written_material>None uploaded.</written_material>`,
+        "",
+        language(courseId),
+        "Write the overview of this lecture. Search terms must be in the language of the written material (they are used for keyword search there); if there is no material, use the slides' own key terms.",
+      ].join("\n"),
+    });
+
+    const { data, usage } = await callJson(overviewSchema, overviewJsonSchema, { system: OVERVIEW_SYSTEM, messages: [{ role: "user", content }] }, opts.signal);
+
+    const matDocs = new Map(materialDocs(courseId).map((d) => [d.id, d]));
+    const overview: DeckOverview = {
+      docId,
+      title: data.title,
+      summary: data.summary,
+      keyConcepts: data.key_concepts.map((k) => ({ term: k.term, explanation: k.explanation })),
+      prerequisites: data.prerequisites,
+      outline: data.outline
+        .filter((o) => o.page >= 1 && o.page <= pages.length)
+        .sort((a, b) => a.page - b.page)
+        .map((o) => ({ page: o.page, title: o.title })),
+      relevantMaterial: data.relevant_material
+        .filter((r) => matDocs.has(r.material_id))
+        .map((r) => {
+          const d = matDocs.get(r.material_id)!;
+          const from = Math.max(1, Math.min(r.from_page, r.to_page));
+          const to = Math.min(d.pageCount || r.to_page, Math.max(r.from_page, r.to_page));
+          return { docId: d.id, docTitle: d.title, fromPage: from, toPage: to, why: r.why };
+        }),
+      searchTerms: [...new Set(data.outline.flatMap((o) => o.search_terms))],
+      usage,
+      createdAt: new Date().toISOString(),
+    };
+    // Per-part search terms, used to bridge languages during retrieval.
+    writeJson(path.join(files(courseId, docId).dir, "search-terms.json"), data.outline.map((o) => ({ page: o.page, terms: o.search_terms })));
+    writeJson(files(courseId, docId).overview, overview);
+    return overview;
+  });
+}
+
+function termsForPage(courseId: string, docId: string, page: number): string[] {
+  const parts = readJson<{ page: number; terms: string[] }[]>(path.join(files(courseId, docId).dir, "search-terms.json"), []);
+  let best: string[] = [];
+  for (const p of parts.sort((a, b) => a.page - b.page)) if (p.page <= page) best = p.terms;
+  return best;
+}
+
+// ---------------------------------------------------------------------------
+// Slide explanation
+// ---------------------------------------------------------------------------
+
+export function getExplanation(courseId: string, docId: string, page: number): SlideExplanation | null {
+  return readJson<SlideExplanation | null>(files(courseId, docId).slide(page), null);
+}
+
+export function listExplained(courseId: string, docId: string): { page: number; importance: string; title: string }[] {
+  const dir = files(courseId, docId).dir;
+  if (!exists(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .map((f) => /^slide-(\d+)\.json$/.exec(f))
+    .filter((m): m is RegExpExecArray => Boolean(m))
+    .map((m) => {
+      const e = readJson<SlideExplanation | null>(path.join(dir, m[0]), null);
+      return { page: Number(m[1]), importance: e?.importance ?? "supporting", title: e?.slideTitle ?? "" };
+    })
+    .sort((a, b) => a.page - b.page);
+}
+
+function deckContext(courseId: string, doc: DocRecord, overview: DeckOverview, pageCount: number): string {
+  const course = getCourse(courseId);
+  const section = course.sections.find((s) => s.id === doc.sectionId);
+  return [
+    `<course name="${course.name}"${course.code ? ` code="${course.code}"` : ""}/>`,
+    `<lecture title="${overview.title}" file="${doc.title}"${section ? ` section="${section.title}"` : ""} slides="${pageCount}">`,
+    `<summary>\n${overview.summary}\n</summary>`,
+    `<parts>\n${overview.outline.map((o) => `- slide ${o.page}: ${o.title}`).join("\n")}\n</parts>`,
+    `</lecture>`,
+    language(courseId),
+  ].join("\n");
+}
+
+export function explainSlide(courseId: string, docId: string, page: number, opts: { force?: boolean; signal?: AbortSignal } = {}): Promise<SlideExplanation> {
+  if (!opts.force) {
+    const existing = getExplanation(courseId, docId, page);
+    if (existing) return Promise.resolve(existing);
+  }
+  const key = `slide:${courseId}:${docId}:${page}`;
+  return once(key, async () => {
+    const prog: GenProgress = { phase: "reading", chars: 0, expected: expectedChars(courseId, docId), startedAt: Date.now() };
+    progress.set(key, prog);
+    try {
+      return await explainSlideInner(courseId, docId, page, opts, prog);
+    } finally {
+      progress.delete(key);
+    }
+  });
+}
+
+async function explainSlideInner(
+  courseId: string,
+  docId: string,
+  page: number,
+  opts: { signal?: AbortSignal },
+  prog: GenProgress,
+): Promise<SlideExplanation> {
+  {
+    const doc = getDoc(courseId, docId);
+    if (doc.kind !== "pdf") throw new AiError("Only slide decks can be explained slide by slide.", 400);
+    const pages = getPages(courseId, docId);
+    const info = pages[page - 1];
+    if (!info) throw new AiError("No such slide", 404);
+
+    if (!fs.existsSync(files(courseId, docId).overview)) prog.phase = "overview";
+    const overview = await generateOverview(courseId, docId, { signal: opts.signal });
+    prog.phase = "reading";
+    let usage: Usage = { ...overview.usage, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
+
+    const img = await aiImage(courseId, docId, info);
+    const px = (b: { x: number; y: number; w: number; h: number }) =>
+      `(${Math.round(b.x * img.w)},${Math.round(b.y * img.h)})-(${Math.round((b.x + b.w) * img.w)},${Math.round((b.y + b.h) * img.h)})`;
+
+    // Retrieval: the slide's own words, plus the overview's search terms for this part of the
+    // lecture (written in the material's language, which bridges e.g. Hebrew slides and an English book).
+    const terms = termsForPage(courseId, docId, page);
+    const query = `${info.text}\n${terms.join(" ")}`;
+    const hits = materialDocs(courseId).length
+      ? retrieve(courseId, query, { sectionId: doc.sectionId, ranges: overview.relevantMaterial, k: 5 })
+      : [];
+    const excerpts = hits.map((h, i) => ({ id: `E${i + 1}`, ...h }));
+
+    const neighbor = (n: number) => (pages[n - 1] ? clip(pages[n - 1].text, 600) || "(image only)" : null);
+    const prev = neighbor(page - 1);
+    const next = neighbor(page + 1);
+
+    const slideText = [
+      `This is slide ${page} of ${pages.length}. The image above is ${img.w}x${img.h} pixels; give any pixel box in that coordinate system.`,
+      info.blocks.length
+        ? `<text_blocks>\n${info.blocks.map((b) => `${b.id} ${px(b)}: ${clip(b.text, 400)}`).join("\n")}\n</text_blocks>`
+        : `<text_blocks>None: the slide is an image (scan, handwriting or figure). Read it from the picture.</text_blocks>`,
+      prev ? `<previous_slide n="${page - 1}">\n${prev}\n</previous_slide>` : "",
+      next ? `<next_slide n="${page + 1}">\n${next}\n</next_slide>` : "",
+      excerpts.length
+        ? `<material_excerpts>\n${excerpts
+            .map(
+              (e) =>
+                `<excerpt id="${e.id}" source="${e.doc.title}" pages="${e.chunk.page === e.chunk.pageEnd ? e.chunk.page : `${e.chunk.page}-${e.chunk.pageEnd}`}"${e.chunk.heading ? ` heading="${e.chunk.heading}"` : ""}>\n${clip(e.chunk.text, 2200)}\n</excerpt>`,
+            )
+            .join("\n")}\n</material_excerpts>`
+        : `<material_excerpts>No written material matched this slide. Do not cite anything.</material_excerpts>`,
+      (() => {
+        const names = glossaryNames(courseId);
+        return names.length
+          ? `<course_glossary>\nTerms already in the course dictionary. If the slide uses one of these ideas, write it with this exact name (in the explanation and in key_terms), so it links to its entry:\n${names.join("; ")}\n</course_glossary>`
+          : "";
+      })(),
+      "",
+      `Explain slide ${page}.`,
+    ]
+      .filter(Boolean)
+      .join("\n");
+
+    const { data, usage: u } = await callJson(
+      slideSchema,
+      slideJsonSchema,
+      {
+        system: SLIDE_SYSTEM,
+        messages: [
+          {
+            role: "user",
+            content: [
+              // Same for every slide of the deck: cached after the first call.
+              { type: "text", text: deckContext(courseId, doc, overview, pages.length), cache_control: { type: "ephemeral" } },
+              { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.data } },
+              { type: "text", text: slideText },
+            ],
+          },
+        ],
+      },
+      opts.signal,
+      (n, kind) => {
+        prog.phase = kind;
+        prog.chars += n;
+      },
+    );
+    usage = addUsage(usage, u);
+
+    // Pointers: prefer exact text-block geometry, fall back to the model's pixel box.
+    const blockById = new Map(info.blocks.map((b) => [b.id, b]));
+    const pad = 0.006;
+    const padBox = (b: Box): Box => ({
+      x: Math.max(0, b.x - pad),
+      y: Math.max(0, b.y - pad),
+      w: Math.min(1 - Math.max(0, b.x - pad), b.w + pad * 2),
+      h: Math.min(1 - Math.max(0, b.y - pad), b.h + pad * 2),
+    });
+    const pointers: Pointer[] = data.pointers
+      .map((p) => {
+        let boxes: Box[] = p.block_ids.map((id) => blockById.get(id)).filter((b): b is NonNullable<typeof b> => Boolean(b));
+        if (!boxes.length && p.box.length === 4) {
+          const [x1, y1, x2, y2] = p.box;
+          const cx = (v: number, m: number) => Math.min(1, Math.max(0, v / m));
+          const b = { x: cx(Math.min(x1, x2), img.w), y: cx(Math.min(y1, y2), img.h), w: 0, h: 0 };
+          b.w = cx(Math.max(x1, x2), img.w) - b.x;
+          b.h = cx(Math.max(y1, y2), img.h) - b.y;
+          if (b.w > 0.005 && b.h > 0.005) boxes = [b];
+        }
+        return { n: p.n, label: p.label, note: p.note, boxes: boxes.map((b) => padBox({ x: b.x, y: b.y, w: b.w, h: b.h })) };
+      })
+      .filter((p) => p.boxes.length > 0);
+
+    const byExcerpt = new Map(excerpts.map((e) => [e.id, e]));
+    const citations: Citation[] = data.citations
+      .filter((c) => byExcerpt.has(c.excerpt_id))
+      .map((c) => {
+        const e = byExcerpt.get(c.excerpt_id)!;
+        return {
+          n: c.n,
+          docId: e.doc.id,
+          docTitle: e.doc.title,
+          page: e.chunk.page,
+          pageEnd: e.chunk.pageEnd,
+          heading: e.chunk.heading,
+          quote: c.quote,
+          note: c.note,
+        };
+      });
+
+    const result: SlideExplanation = {
+      docId,
+      page,
+      slideTitle: data.slide_title,
+      tldr: data.tldr,
+      explanation: data.explanation,
+      importance: data.importance,
+      pointers,
+      citations,
+      keyTerms: data.key_terms,
+      checkYourself: data.check_yourself?.question ? data.check_yourself : null,
+      usage,
+      createdAt: new Date().toISOString(),
+      usedMaterial: excerpts.length > 0,
+    };
+    writeJson(files(courseId, docId).slide(page), result);
+    try {
+      addTerms(courseId, docId, page, result.keyTerms);
+    } catch {
+      /* the dictionary is a bonus; never fail an explanation over it */
+    }
+    return result;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Chat about a slide
+// ---------------------------------------------------------------------------
+
+interface ChatFile {
+  messages: ChatMessage[];
+  costUsd: number;
+}
+
+export function getChat(courseId: string, docId: string, page: number): ChatFile {
+  return readJson<ChatFile>(files(courseId, docId).chat(page), { messages: [], costUsd: 0 });
+}
+
+export function clearChat(courseId: string, docId: string, page: number): void {
+  fs.rmSync(files(courseId, docId).chat(page), { force: true });
+}
+
+export async function chatAboutSlide(
+  courseId: string,
+  docId: string,
+  page: number,
+  question: string,
+  onText: (delta: string) => void,
+  signal?: AbortSignal,
+): Promise<ChatMessage> {
+  const doc = getDoc(courseId, docId);
+  const pages = getPages(courseId, docId);
+  const info = pages[page - 1];
+  if (!info) throw new AiError("No such slide", 404);
+  const chat = getChat(courseId, docId, page);
+  const explanation = getExplanation(courseId, docId, page);
+  const overview = getOverview(courseId, docId);
+
+  const hits = materialDocs(courseId).length
+    ? retrieve(courseId, `${question}\n${info.text}\n${termsForPage(courseId, docId, page).join(" ")}`, {
+        sectionId: doc.sectionId,
+        ranges: overview?.relevantMaterial,
+        k: 4,
+      })
+    : [];
+
+  const context: Anthropic.Beta.BetaContentBlockParam[] = [];
+  if (doc.kind === "pdf") {
+    const img = await aiImage(courseId, docId, info);
+    context.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.data } });
+  }
+  context.push({
+    type: "text",
+    text: [
+      `<course name="${getCourse(courseId).name}"/>`,
+      overview ? `<lecture title="${overview.title}">\n${overview.summary}\n</lecture>` : `<lecture file="${doc.title}"/>`,
+      `<slide n="${page}" of="${pages.length}">\n${info.text || "(image only)"}\n</slide>`,
+      explanation ? `<explanation_already_shown>\n${explanation.tldr}\n\n${explanation.explanation}\n</explanation_already_shown>` : "",
+      language(courseId),
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    cache_control: { type: "ephemeral" },
+  });
+
+  const messages: Anthropic.Beta.BetaMessageParam[] = [];
+  chat.messages.forEach((m, i) => {
+    if (i === 0) messages.push({ role: "user", content: [...context, { type: "text", text: m.content }] });
+    else messages.push({ role: m.role, content: m.content });
+  });
+  const material = hits.length
+    ? `\n\n<material_excerpts>\n${hits
+        .map((h) => `<excerpt source="${h.doc.title}" pages="${h.chunk.page}">\n${clip(h.chunk.text, 1800)}\n</excerpt>`)
+        .join("\n")}\n</material_excerpts>`
+    : "";
+  const userText = `${question}${material}`;
+  if (!messages.length) messages.push({ role: "user", content: [...context, { type: "text", text: userText }] });
+  else messages.push({ role: "user", content: userText });
+
+  const { text, usage } = await callStream({ system: CHAT_SYSTEM, messages, max_tokens: 16000 }, onText, signal);
+  const now = new Date().toISOString();
+  const reply: ChatMessage = { role: "assistant", content: text, at: now };
+  chat.messages.push({ role: "user", content: question, at: now }, reply);
+  chat.costUsd += usage.costUsd;
+  writeJson(files(courseId, docId).chat(page), chat);
+  return reply;
+}
+
+// ---------------------------------------------------------------------------
+// Explain a whole deck
+// ---------------------------------------------------------------------------
+
+export function deckStats(courseId: string, docId: string) {
+  const doc = getDoc(courseId, docId);
+  const explained = listExplained(courseId, docId);
+  const spent = explained.reduce((s, e) => s + (getExplanation(courseId, docId, e.page)?.usage.costUsd ?? 0), 0);
+  return { pageCount: doc.pageCount, explained: explained.length, avgCost: explained.length ? spent / explained.length : null };
+}
+
+export function deleteAiForDoc(courseId: string, docId: string): void {
+  fs.rmSync(files(courseId, docId).dir, { recursive: true, force: true });
+}
+
+export { listDocs, getChunks };

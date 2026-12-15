@@ -1,0 +1,433 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/fraunces";
+@import "@fontsource-variable/heebo";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --hue: 262;
+  --bg: oklch(0.975 0.006 85);
+  --bg-2: oklch(0.955 0.008 85);
+  --surface: oklch(1 0 0);
+  --surface-2: oklch(0.985 0.004 85);
+  --ink: oklch(0.22 0.015 265);
+  --ink-2: oklch(0.42 0.015 265);
+  --muted: oklch(0.56 0.012 265);
+  --line: oklch(0.22 0.02 265 / 0.09);
+  --line-2: oklch(0.22 0.02 265 / 0.16);
+  --accent: oklch(0.56 0.17 var(--hue));
+  --accent-ink: oklch(0.42 0.15 var(--hue));
+  --accent-soft: oklch(0.95 0.035 var(--hue));
+  --accent-line: oklch(0.56 0.17 var(--hue) / 0.35);
+  --good: oklch(0.6 0.13 155);
+  --warn: oklch(0.72 0.14 75);
+  --bad: oklch(0.58 0.19 25);
+  --shadow: 0 1px 2px oklch(0.2 0.02 265 / 0.06), 0 8px 24px -12px oklch(0.2 0.02 265 / 0.18);
+  --shadow-lg: 0 2px 6px oklch(0.2 0.02 265 / 0.06), 0 24px 60px -20px oklch(0.2 0.02 265 / 0.3);
+  color-scheme: light;
+}
+
+.dark {
+  --bg: oklch(0.17 0.012 265);
+  --bg-2: oklch(0.2 0.014 265);
+  --surface: oklch(0.215 0.014 265);
+  --surface-2: oklch(0.245 0.016 265);
+  --ink: oklch(0.94 0.008 85);
+  --ink-2: oklch(0.8 0.01 85);
+  --muted: oklch(0.65 0.012 265);
+  --line: oklch(1 0 0 / 0.07);
+  --line-2: oklch(1 0 0 / 0.13);
+  --accent: oklch(0.72 0.14 var(--hue));
+  --accent-ink: oklch(0.8 0.12 var(--hue));
+  --accent-soft: oklch(0.3 0.05 var(--hue));
+  --accent-line: oklch(0.72 0.14 var(--hue) / 0.4);
+  --shadow: 0 1px 2px oklch(0 0 0 / 0.3), 0 8px 24px -12px oklch(0 0 0 / 0.6);
+  --shadow-lg: 0 2px 6px oklch(0 0 0 / 0.3), 0 24px 60px -20px oklch(0 0 0 / 0.7);
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-bg-2: var(--bg-2);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-2: var(--line-2);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-good: var(--good);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --font-sans: "Inter Variable", "Heebo Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces Variable", "Heebo Variable", ui-serif, Georgia, serif;
+  --shadow-card: var(--shadow);
+  --shadow-pop: var(--shadow-lg);
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: var(--accent-soft);
+}
+
+.font-display {
+  font-variation-settings: "SOFT" 50, "WONK" 0;
+  letter-spacing: -0.01em;
+}
+
+/* Scrollbars that don't shout */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+
+/* ---------- Markdown (explanations, chat) ---------- */
+.prose-study {
+  font-size: 0.95rem;
+  line-height: 1.7;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.prose-study > * + * {
+  margin-top: 0.75em;
+}
+.prose-study p {
+  unicode-bidi: plaintext;
+}
+.prose-study strong {
+  font-weight: 650;
+}
+.prose-study ul,
+.prose-study ol {
+  padding-inline-start: 1.3em;
+}
+.prose-study ul {
+  list-style: disc;
+}
+.prose-study ol {
+  list-style: decimal;
+}
+.prose-study li + li {
+  margin-top: 0.3em;
+}
+.prose-study li::marker {
+  color: var(--muted);
+}
+.prose-study code {
+  font-family: ui-monospace, "JetBrains Mono", Menlo, monospace;
+  font-size: 0.86em;
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  padding: 0.1em 0.35em;
+  border-radius: 6px;
+}
+.prose-study pre {
+  background: var(--bg-2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.8em 1em;
+  overflow-x: auto;
+  direction: ltr;
+}
+.prose-study pre code {
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.prose-study blockquote {
+  border-inline-start: 3px solid var(--accent-line);
+  padding-inline-start: 0.9em;
+  color: var(--ink-2);
+}
+.prose-study a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.prose-study table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.9em;
+}
+.prose-study th,
+.prose-study td {
+  border: 1px solid var(--line-2);
+  padding: 0.35em 0.6em;
+}
+.prose-study .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25em 0;
+  direction: ltr;
+}
+.prose-study .katex {
+  font-size: 1.05em;
+}
+
+/* ---------- Slide pointers ---------- */
+.ptr-box {
+  position: absolute;
+  border-radius: 6px;
+  border: 2px solid var(--accent-line);
+  background: oklch(0.56 0.17 var(--hue) / 0.05);
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    box-shadow 0.15s,
+    opacity 0.2s;
+}
+.ptr-box.is-active {
+  border-color: var(--accent);
+  background: oklch(0.56 0.17 var(--hue) / 0.1);
+  box-shadow: 0 0 0 9999px oklch(0.15 0.02 265 / 0.38);
+  z-index: 5;
+}
+.ptr-badge {
+  position: absolute;
+  min-width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: white;
+  background: var(--accent);
+  box-shadow: 0 2px 8px oklch(0.2 0.05 var(--hue) / 0.35);
+  translate: -45% -45%; /* separate from transform, so animations can scale it */
+  z-index: 6;
+  cursor: pointer;
+  border: 2px solid white;
+}
+
+.chip-ptr,
+.chip-cite {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 1.3rem;
+  min-width: 1.3rem;
+  padding: 0 0.35rem;
+  margin: 0 0.12rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  vertical-align: 0.12em;
+  cursor: pointer;
+  transition:
+    transform 0.12s,
+    background 0.12s;
+  user-select: none;
+  line-height: 1;
+}
+.chip-ptr {
+  background: var(--accent);
+  color: white;
+}
+.chip-ptr:hover,
+.chip-ptr.is-active {
+  transform: scale(1.12);
+}
+.chip-cite {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent-line);
+}
+.chip-cite:hover {
+  background: var(--accent);
+  color: white;
+}
+
+/* ---------- Loading shimmer ---------- */
+.shimmer {
+  background: linear-gradient(90deg, var(--bg-2) 0%, var(--surface-2) 40%, var(--bg-2) 80%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+  border-radius: 8px;
+}
+@keyframes shimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-rise {
+  animation: rise 0.35s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.typing-dot {
+  animation: pulse-dot 1s ease-in-out infinite;
+}
+
+.bg-grain {
+  background-image:
+    radial-gradient(1200px 500px at 10% -10%, oklch(0.56 0.17 var(--hue) / 0.07), transparent 60%),
+    radial-gradient(900px 400px at 110% 0%, oklch(0.7 0.12 calc(var(--hue) + 60) / 0.06), transparent 60%);
+}
+
+/* ---------- Motion ---------- */
+/* Children appear one after another. */
+.stagger > * {
+  animation: rise 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.stagger > *:nth-child(1) { animation-delay: 0ms; }
+.stagger > *:nth-child(2) { animation-delay: 60ms; }
+.stagger > *:nth-child(3) { animation-delay: 120ms; }
+.stagger > *:nth-child(4) { animation-delay: 180ms; }
+.stagger > *:nth-child(5) { animation-delay: 240ms; }
+.stagger > *:nth-child(6) { animation-delay: 300ms; }
+.stagger > *:nth-child(n + 7) { animation-delay: 360ms; }
+
+/* Pointer boxes and badges pop onto the slide. */
+@keyframes pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  70% { opacity: 1; transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.animate-pop {
+  animation: pop 0.42s cubic-bezier(0.2, 0.8, 0.2, 1.2) both;
+}
+@keyframes draw-in {
+  from { opacity: 0; clip-path: inset(0 100% 0 0 round 8px); }
+  to { opacity: 1; clip-path: inset(0 0 0 0 round 8px); }
+}
+.animate-draw {
+  /* backwards, not both: a lingering clip-path would cut off the spotlight shadow */
+  animation: draw-in 0.5s cubic-bezier(0.3, 0.7, 0.2, 1) backwards;
+}
+
+/* A new slide eases in. */
+@keyframes slide-enter {
+  from { opacity: 0; transform: scale(0.985); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.animate-slide {
+  animation: slide-enter 0.32s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+/* Moving stripes on a bar that is still working. */
+.progress-live {
+  background-image: linear-gradient(
+    115deg,
+    transparent 0 25%,
+    oklch(1 0 0 / 0.28) 25% 50%,
+    transparent 50% 75%,
+    oklch(1 0 0 / 0.28) 75%
+  );
+  background-size: 22px 22px;
+  animation: stripes 0.8s linear infinite;
+}
+@keyframes stripes {
+  to { background-position: 22px 0; }
+}
+
+/* A soft glow when an explanation lands. */
+@keyframes arrive {
+  0% { box-shadow: 0 0 0 0 oklch(0.56 0.17 var(--hue) / 0.35); }
+  100% { box-shadow: 0 0 0 14px oklch(0.56 0.17 var(--hue) / 0); }
+}
+.animate-arrive {
+  animation: arrive 0.9s ease-out both;
+}
+
+/* Gentle orbiting sparkle for "thinking". */
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-3px) rotate(12deg); }
+}
+.animate-float {
+  animation: float 1.6s ease-in-out infinite;
+}
+
+.lift {
+  transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.25s;
+}
+.lift:hover {
+  transform: translateY(-3px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---------- Mixed-direction text (Hebrew prose with English, code, math) ---------- */
+/* Code and math always read left-to-right and must not drag nearby punctuation around. */
+.prose-study code,
+.prose-study .katex,
+.bidi-ltr {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+.prose-study .katex-display {
+  direction: ltr;
+}
+.prose-study pre {
+  direction: ltr;
+  text-align: left;
+}
+.chip-ptr,
+.chip-cite,
+.term-link {
+  unicode-bidi: isolate;
+}
+
+/* Dictionary terms inside explanations: hover for the meaning. */
+.term-link {
+  text-decoration: underline dotted;
+  text-decoration-color: color-mix(in oklch, var(--accent) 70%, transparent);
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+  cursor: help;
+  border-radius: 4px;
+  transition: background 0.15s, color 0.15s;
+}
+.term-link:hover,
+.term-link:focus-visible {
+  background: color-mix(in oklch, var(--accent) 12%, transparent);
+  color: var(--accent-ink);
+  outline: none;
+}

@@ -1,0 +1,259 @@
+// Types shared by the server and the web UI.
+
+export type DocRole = "slides" | "reading" | "homework" | "exam" | "other";
+export type SectionKind = "lecture" | "tutorial" | "week" | "topic" | "other";
+
+export interface Section {
+  id: string;
+  title: string;
+  kind: SectionKind;
+  createdAt: string;
+}
+
+export interface Course {
+  id: string;
+  name: string;
+  code?: string;
+  description?: string;
+  /** Hue 0-360 used for the course's accent color. */
+  hue: number;
+  /** "auto" = same language as the slides; otherwise a language name such as "English" or "Hebrew". */
+  explanationLanguage: string;
+  sections: Section[];
+  createdAt: string;
+  updatedAt: string;
+  source?: { type: "drive"; folderId: string; url: string };
+}
+
+export type DocStatus = "queued" | "processing" | "ready" | "error";
+
+export interface DocRecord {
+  id: string;
+  courseId: string;
+  /** null = course-wide (e.g. the course book). */
+  sectionId: string | null;
+  role: DocRole;
+  title: string;
+  originalName: string;
+  /** Extension of the stored original, e.g. ".pptx". */
+  ext: string;
+  status: DocStatus;
+  error?: string;
+  pageCount: number;
+  /** Width/height of page 1 in PDF points, for layout before images load. */
+  aspect?: number;
+  /** "pdf" when we have a PDF to render; "text" for plain text / markdown material. */
+  kind: "pdf" | "text";
+  hasText: boolean;
+  createdAt: string;
+  order: number;
+  source?: { type: "upload" } | { type: "drive"; fileId: string; path: string };
+}
+
+/** A text block on a page: coordinates normalized 0..1 from the top-left. */
+export interface TextBlock {
+  id: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  text: string;
+}
+
+export interface PageInfo {
+  index: number; // 0-based
+  width: number; // PDF points
+  height: number;
+  text: string;
+  blocks: TextBlock[];
+}
+
+export interface Chunk {
+  id: string;
+  docId: string;
+  page: number; // 1-based
+  pageEnd: number;
+  heading?: string;
+  text: string;
+}
+
+export interface Box {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export interface Pointer {
+  n: number;
+  label: string;
+  note: string;
+  /** Normalized boxes on the slide (union of text blocks, or the model's own box). */
+  boxes: Box[];
+}
+
+export interface Citation {
+  n: number;
+  docId: string;
+  docTitle: string;
+  page: number;
+  pageEnd: number;
+  heading?: string;
+  quote: string;
+  note: string;
+}
+
+export interface Usage {
+  model: string;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheWriteTokens: number;
+  costUsd: number;
+}
+
+export type Importance = "core" | "supporting" | "skippable";
+
+export interface SlideExplanation {
+  docId: string;
+  page: number; // 1-based
+  slideTitle: string;
+  tldr: string;
+  /** Markdown. Pointer markers look like [[p1]], citation markers like [[c1]]. */
+  explanation: string;
+  importance: Importance;
+  pointers: Pointer[];
+  citations: Citation[];
+  keyTerms: { term: string; definition: string }[];
+  checkYourself: { question: string; answer: string } | null;
+  usage: Usage;
+  createdAt: string;
+  usedMaterial: boolean;
+}
+
+export interface DeckOverview {
+  docId: string;
+  title: string;
+  summary: string; // markdown
+  keyConcepts: { term: string; explanation: string }[];
+  prerequisites: string[];
+  outline: { page: number; title: string }[];
+  relevantMaterial: { docId: string; docTitle: string; fromPage: number; toPage: number; why: string }[];
+  searchTerms: string[];
+  usage: Usage;
+  createdAt: string;
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  at: string;
+}
+
+export interface Progress {
+  lastPage: number;
+  viewed: number[];
+  updatedAt: string;
+}
+
+export type ImageDetail = "standard" | "high";
+export type Effort = "low" | "medium" | "high";
+
+/** "api": Anthropic API key · "claude-code": the local Claude Code CLI (Claude subscription) ·
+ *  "openai": OpenAI API key · "gemini": Google Gemini API key ·
+ *  "compatible": any OpenAI-compatible server (OpenRouter, Ollama, LM Studio, Groq, DeepSeek…). */
+export type AiProvider = "api" | "claude-code" | "openai" | "gemini" | "compatible";
+
+export interface PublicSettings {
+  provider: AiProvider;
+  claudeCodeAvailable: boolean;
+  /** True when explanations can be generated with the current provider. */
+  aiReady: boolean;
+  hasApiKey: boolean;
+  apiKeyHint: string | null;
+  /** A hint of each saved key (never the key itself), or null. */
+  keys: { api: string | null; openai: string | null; gemini: string | null; compatible: string | null };
+  compatibleBaseUrl: string;
+  /** Model of the current provider. */
+  model: string;
+  /** Chosen (or default) model per provider. */
+  models: Record<AiProvider, string>;
+  effort: Effort;
+  imageDetail: ImageDetail;
+  prefetchAhead: number;
+  defaultLanguage: string;
+  hasGoogleApiKey: boolean;
+  dataDir: string;
+  sofficeAvailable: boolean;
+}
+
+export interface JobInfo {
+  id: string;
+  type: "process-doc" | "drive-import" | "explain-deck" | "drive-scan";
+  title: string;
+  courseId?: string;
+  docId?: string;
+  status: "running" | "done" | "error" | "cancelled";
+  done: number;
+  total: number;
+  message: string;
+  error?: string;
+  startedAt: string;
+  finishedAt?: string;
+  costUsd?: number;
+  result?: unknown;
+}
+
+// ---- Google Drive import ----
+
+export interface DriveFile {
+  id: string;
+  name: string;
+  mimeType: string;
+  /** Folder path from the root, e.g. "Lectures/Week 3". Empty for root. */
+  path: string;
+  isFolder: boolean;
+  importable: boolean;
+}
+
+export interface DriveScan {
+  rootId: string;
+  rootName: string;
+  url: string;
+  files: DriveFile[];
+}
+
+export interface ImportPlanItem {
+  fileId: string;
+  name: string;
+  path: string;
+  /** Section index in plan.sections, or -1 for course-wide. */
+  section: number;
+  role: DocRole | "skip";
+}
+
+export interface ImportPlan {
+  courseName: string;
+  sections: { title: string; kind: SectionKind }[];
+  items: ImportPlanItem[];
+  notes: string;
+}
+
+export interface CourseSummary extends Course {
+  docCount: number;
+  slideDecks: number;
+  pagesTotal: number;
+  pagesViewed: number;
+  explainedPages: number;
+}
+
+/** One entry of a course's dictionary of terms, collected from the explanations. */
+export interface GlossaryEntry {
+  id: string;
+  term: string;
+  aliases: string[];
+  definition: string;
+  /** Slides where the term was defined, first one first. */
+  sources: { docId: string; page: number }[];
+  updatedAt: string;
+}

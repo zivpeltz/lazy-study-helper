@@ -1,0 +1,20 @@
+# dependencies and build output
+node_modules/
+web/dist/
+dist/
+
+# local data, settings and secrets: never commit
+.env
+.env.*
+settings.json
+.lazy-study-helper/
+sample/
+*.pem
+*.key
+
+# editor / OS / tooling
+.DS_Store
+.vscode/
+.idea/
+.claude/
+*.log

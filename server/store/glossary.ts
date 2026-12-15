@@ -1,0 +1,143 @@
+// The course dictionary: every key term the explanations define, merged across slides and
+// decks, so an explanation can link a term to its meaning wherever it shows up.
+import fs from "node:fs";
+import path from "node:path";
+import { paths } from "../config.ts";
+import { readJson, writeJson, exists } from "./fsutil.ts";
+import { listDocs, newId } from "./courses.ts";
+import type { GlossaryEntry, SlideExplanation } from "../../shared/types.ts";
+
+interface GlossaryFile {
+  version: 1;
+  entries: GlossaryEntry[];
+}
+
+const file = (courseId: string) => path.join(paths.course(courseId), "glossary.json");
+const MAX_SOURCES = 12;
+
+/** Comparable form of a term: case, niqqud, punctuation and spacing don't matter. */
+export function termKey(s: string): string {
+  return s
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[֑-ׇ]/g, "") // Hebrew niqqud and cantillation
+    .replace(/[\s\-_\u2010-\u2015\u00AD·.,:;'"`׳״()[\]{}]+/g, " ")
+    .trim();
+}
+
+/** "ניתוח קדימה (Forward)" → name "ניתוח קדימה", alias "Forward". Also "A / B". */
+export function splitTerm(raw: string): string[] {
+  const names: string[] = [];
+  let main = raw.trim();
+  // Only "name (other name)": "FV(expr)" is notation, not two names.
+  const paren = main.match(/^(.*?\S)\s+[(（]([^()（）]+)[)）]\s*$/);
+  if (paren) {
+    main = paren[1].trim();
+    names.push(...paren[2].split(/[,;/]/).map((s) => s.trim()));
+  }
+  const parts = main.split(/\s+\/\s+/).map((s) => s.trim());
+  return [...parts, ...names].filter((n) => n.length >= 2 && n.length <= 80);
+}
+
+function load(courseId: string): GlossaryFile | null {
+  if (!exists(file(courseId))) return null;
+  return readJson<GlossaryFile>(file(courseId), { version: 1, entries: [] });
+}
+
+function merge(entries: GlossaryEntry[], terms: { term: string; definition: string }[], source: { docId: string; page: number }): void {
+  const byKey = new Map<string, GlossaryEntry>();
+  for (const e of entries) for (const n of [e.term, ...e.aliases]) byKey.set(termKey(n), e);
+
+  for (const t of terms) {
+    const names = splitTerm(t.term);
+    if (!names.length || !t.definition.trim()) continue;
+    const hits = [...new Set(names.map((n) => byKey.get(termKey(n))).filter((e): e is GlossaryEntry => Boolean(e)))];
+    const existing = hits[0];
+    const now = new Date().toISOString();
+    // The new names tie two entries together (e.g. an English name that became an alias
+    // of a Hebrew term after getting its own entry): fold the later ones into the first.
+    for (const other of hits.slice(1)) {
+      for (const n of [other.term, ...other.aliases]) {
+        if (termKey(n) !== termKey(existing.term) && !existing.aliases.some((a) => termKey(a) === termKey(n))) existing.aliases.push(n);
+        byKey.set(termKey(n), existing);
+      }
+      for (const src of other.sources) {
+        if (existing.sources.length < MAX_SOURCES && !existing.sources.some((x) => x.docId === src.docId && x.page === src.page)) existing.sources.push(src);
+      }
+      entries.splice(entries.indexOf(other), 1);
+    }
+    if (existing) {
+      for (const n of names) {
+        const k = termKey(n);
+        if (k !== termKey(existing.term) && !existing.aliases.some((a) => termKey(a) === k)) existing.aliases.push(n);
+        byKey.set(k, existing);
+      }
+      if (!existing.sources.some((s) => s.docId === source.docId && s.page === source.page) && existing.sources.length < MAX_SOURCES) {
+        existing.sources.push(source);
+      }
+      existing.updatedAt = now;
+    } else {
+      const entry: GlossaryEntry = { id: newId(), term: names[0], aliases: names.slice(1), definition: t.definition.trim(), sources: [source], updatedAt: now };
+      entries.push(entry);
+      for (const n of names) byKey.set(termKey(n), entry);
+    }
+  }
+}
+
+/** Build the dictionary from every saved explanation (first use, or after a reset). */
+function rebuild(courseId: string): GlossaryFile {
+  const g: GlossaryFile = { version: 1, entries: [] };
+  for (const doc of listDocs(courseId)) {
+    const dir = paths.ai(courseId, doc.id);
+    if (!exists(dir)) continue;
+    const pages = fs
+      .readdirSync(dir)
+      .map((f) => f.match(/^slide-(\d+)\.json$/))
+      .filter((m): m is RegExpMatchArray => Boolean(m))
+      .map((m) => Number(m[1]))
+      .sort((a, b) => a - b);
+    for (const page of pages) {
+      const e = readJson<SlideExplanation | null>(path.join(dir, `slide-${page}.json`), null);
+      if (e?.keyTerms?.length) merge(g.entries, e.keyTerms, { docId: doc.id, page });
+    }
+  }
+  writeJson(file(courseId), g);
+  return g;
+}
+
+export function getGlossary(courseId: string): GlossaryEntry[] {
+  return (load(courseId) ?? rebuild(courseId)).entries;
+}
+
+/** Add the key terms of a freshly written explanation. */
+export function addTerms(courseId: string, docId: string, page: number, terms: { term: string; definition: string }[]): void {
+  if (!terms.length) return;
+  const g = load(courseId) ?? rebuild(courseId);
+  merge(g.entries, terms, { docId, page });
+  writeJson(file(courseId), g);
+}
+
+export function deleteTerm(courseId: string, id: string): void {
+  const g = load(courseId);
+  if (!g) return;
+  g.entries = g.entries.filter((e) => e.id !== id);
+  writeJson(file(courseId), g);
+}
+
+export function updateTerm(courseId: string, id: string, patch: { definition?: string; term?: string }): GlossaryEntry | null {
+  const g = load(courseId);
+  const e = g?.entries.find((x) => x.id === id);
+  if (!g || !e) return null;
+  if (patch.definition?.trim()) e.definition = patch.definition.trim();
+  if (patch.term?.trim()) e.term = patch.term.trim();
+  e.updatedAt = new Date().toISOString();
+  writeJson(file(courseId), g);
+  return e;
+}
+
+/** Term names the model should reuse, so the same idea keeps one entry. */
+export function glossaryNames(courseId: string, limit = 150): string[] {
+  return getGlossary(courseId)
+    .slice(-limit)
+    .map((e) => (e.aliases.length ? `${e.term} (${e.aliases.slice(0, 2).join(", ")})` : e.term));
+}
