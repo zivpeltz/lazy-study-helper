@@ -22,7 +22,8 @@ export interface Course {
   sections: Section[];
   createdAt: string;
   updatedAt: string;
-  source?: { type: "drive"; folderId: string; url: string };
+  /** The Google Drive folder the course was imported from; "Check Drive" looks there for new files. */
+  source?: { type: "drive"; folderId: string; url: string; checkedAt?: string };
 }
 
 export type DocStatus = "queued" | "processing" | "ready" | "error";
@@ -129,6 +130,8 @@ export interface SlideExplanation {
   usage: Usage;
   createdAt: string;
   usedMaterial: boolean;
+  /** Added when served (not stored): the course's language and whether this one differs. */
+  language?: { expected: string; mismatch: boolean } | null;
 }
 
 export interface DeckOverview {
@@ -234,7 +237,8 @@ export interface ImportPlanItem {
 
 export interface ImportPlan {
   courseName: string;
-  sections: { title: string; kind: SectionKind }[];
+  /** `id` marks a section that already exists in the course (when checking for new files). */
+  sections: { title: string; kind: SectionKind; id?: string }[];
   items: ImportPlanItem[];
   notes: string;
 }

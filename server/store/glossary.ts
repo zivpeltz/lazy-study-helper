@@ -29,28 +29,29 @@ export function termKey(s: string): string {
 export function splitTerm(raw: string): string[] {
   const names: string[] = [];
   let main = raw.trim();
-  // Only "name (other name)": "FV(expr)" is notation, not two names.
-  // Scan back from a closing paren to its balanced opener, so
-  // "Gradient ($\nabla L(w)$)" splits into "Gradient" and "$\nabla L(w)$".
-  if (/[)）]$/.test(main)) {
+  // Peel trailing "(other name)" groups, each found by scanning back to its balanced opener:
+  // "גרדיאנט (Gradient) ($\nabla L(w)$)" → "גרדיאנט", "Gradient", "$\nabla L(w)$".
+  // A space is required before "(" because "FV(expr)" is notation, not two names.
+  while (/[)）]$/.test(main)) {
     let depth = 0;
+    let open = -1;
     for (let i = main.length - 1; i >= 0; i--) {
       const ch = main[i];
       if (ch === ")" || ch === "）") depth++;
       else if (ch === "(" || ch === "（") depth--;
       if (depth === 0) {
-        const before = main.slice(0, i);
-        if (i > 0 && /\S\s+$/.test(before)) {
-          const inner = main.slice(i + 1, -1).trim();
-          main = before.trim();
-          // Math may contain commas; only split plain-text alternatives.
-          names.push(...(inner.includes("$") ? [inner] : inner.split(/[,;/]/).map((s) => s.trim())));
-        }
+        open = i;
         break;
       }
     }
+    const before = open > 0 ? main.slice(0, open) : "";
+    if (!/\S\s+$/.test(before)) break;
+    const inner = main.slice(open + 1, -1).trim();
+    main = before.trim();
+    // Math may contain commas; only split plain-text alternatives.
+    names.unshift(...(inner.includes("$") ? [inner] : inner.split(/[,;/]/).map((n) => n.trim())));
   }
-  const parts = main.split(/\s+\/\s+/).map((s) => s.trim());
+  const parts = main.split(/\s+\/\s+/).map((n) => n.trim());
   return [...parts, ...names].filter((n) => n.length >= 2 && n.length <= 80);
 }
 

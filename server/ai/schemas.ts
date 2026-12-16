@@ -122,3 +122,52 @@ export const drivePlanSchema = z.object({
   ),
   notes: z.string().default(""),
 });
+
+/** Placing new Drive files into a course that already has sections. */
+export const driveAddJsonSchema = obj({
+  new_sections: arr(obj({ title: str(), kind: en(["lecture", "tutorial", "week", "topic", "other"]) }), "Only if a new file starts a unit the course doesn't have yet; otherwise empty."),
+  items: arr(
+    obj({
+      file_id: str(),
+      section_index: int("0-based: the existing sections first, then new_sections continue the numbering. -1 for course-wide material."),
+      role: en(["slides", "reading", "homework", "exam", "other", "skip"]),
+    }),
+  ),
+  notes: str("One sentence on where the new files went and anything to double-check. Refer to files by name, never by id."),
+});
+
+export const driveAddSchema = z.object({
+  new_sections: z.array(z.object({ title: z.string(), kind: z.enum(["lecture", "tutorial", "week", "topic", "other"]).catch("other") })).default([]),
+  items: z.array(
+    z.object({
+      file_id: z.string(),
+      section_index: z.number(),
+      role: z.enum(["slides", "reading", "homework", "exam", "other", "skip"]).catch("other"),
+    }),
+  ),
+  notes: z.string().default(""),
+});
+
+// ---------- translating a saved explanation ----------
+
+export const translateJsonSchema = obj({
+  slide_title: str(),
+  tldr: str(),
+  explanation: str("The explanation in Markdown, translated; every [[p1]] / [[c1]] marker, LaTeX formula and code span kept as is."),
+  pointers: arr(obj({ n: int(), label: str(), note: str() })),
+  citation_notes: arr(obj({ n: int(), note: str() })),
+  key_terms: arr(obj({ term: str(), definition: str() })),
+  check_question: str(),
+  check_answer: str(),
+});
+
+export const translateSchema = z.object({
+  slide_title: z.string(),
+  tldr: z.string(),
+  explanation: z.string(),
+  pointers: z.array(z.object({ n: z.number(), label: z.string(), note: z.string() })).default([]),
+  citation_notes: z.array(z.object({ n: z.number(), note: z.string() })).default([]),
+  key_terms: z.array(z.object({ term: z.string(), definition: z.string() })).default([]),
+  check_question: z.string().default(""),
+  check_answer: z.string().default(""),
+});

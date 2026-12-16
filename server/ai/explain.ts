@@ -6,12 +6,13 @@ import { readJson, writeJson, exists } from "../store/fsutil.ts";
 import { getCourse, getDoc, getPages, getOutline, getChunks, listDocs } from "../store/courses.ts";
 import { getSettings } from "../store/settings.ts";
 import { addTerms, glossaryNames } from "../store/glossary.ts";
+import { expectedLanguage } from "./language.ts";
 import { ensurePageImage } from "../ingest/process.ts";
 import { claudeImageSize } from "../ingest/pdf.ts";
 import { retrieve, materialDocs, materialToc } from "../retrieval/retrieve.ts";
 import { callJson, callStream, visionLimits, AiError, addUsage } from "./client.ts";
-import { slideSchema, slideJsonSchema, overviewSchema, overviewJsonSchema } from "./schemas.ts";
-import { SLIDE_SYSTEM, OVERVIEW_SYSTEM, CHAT_SYSTEM } from "./prompts.ts";
+import { slideSchema, slideJsonSchema, overviewSchema, overviewJsonSchema, translateSchema, translateJsonSchema } from "./schemas.ts";
+import { SLIDE_SYSTEM, OVERVIEW_SYSTEM, CHAT_SYSTEM, TRANSLATE_SYSTEM } from "./prompts.ts";
 import type { Box, ChatMessage, Citation, DeckOverview, DocRecord, PageInfo, Pointer, SlideExplanation, Usage } from "../../shared/types.ts";
 
 const files = (courseId: string, docId: string) => {
@@ -67,11 +68,17 @@ export function isGenerating(courseId: string, docId: string, page: number): boo
 }
 
 function language(courseId: string): string {
-  const course = getCourse(courseId);
-  const lang = course.explanationLanguage !== "auto" ? course.explanationLanguage : getSettings().defaultLanguage;
-  return lang && lang !== "auto"
-    ? `Write everything in ${lang}. Keep standard technical terms; you may add the original term in parentheses when the slides use a different language.`
-    : "Write in the same language as the slides (if they mix languages, use the main language of the slide text). Keep standard technical terms; when writing in Hebrew or Arabic you may add the English term in parentheses.";
+  const { name, from } = expectedLanguage(courseId);
+  if (name && from !== "detected") {
+    return `Write everything in ${name}. Keep standard technical terms; you may add the original term in parentheses when the slides use a different language.`;
+  }
+  // "auto": the course's language, judged once from all its slides, so the explanations
+  // don't switch language on a slide that happens to be in another language.
+  if (name) {
+    const rtl = name === "Hebrew" || name === "Arabic";
+    return `Write everything in ${name}, the language this course is taught in, even when this particular slide is in another language (for example English code, a diagram or a title). Keep standard technical terms${rtl ? "; you may add the English term in parentheses" : ""}.`;
+  }
+  return "Write in the main language of the course's slides (if they mix languages, use the language most of the slide text is in), and use that same language for every slide. Keep standard technical terms; when writing in Hebrew or Arabic you may add the English term in parentheses.";
 }
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
@@ -379,6 +386,57 @@ async function explainSlideInner(
     }
     return result;
   }
+}
+
+/** Translate a saved explanation into the course's language, keeping its pointers, citations
+ *  and math. The version before translation is kept next to it as a backup. */
+export function translateExplanation(courseId: string, docId: string, page: number): Promise<SlideExplanation> {
+  return once(`translate:${courseId}:${docId}:${page}`, async () => {
+    const exp = getExplanation(courseId, docId, page);
+    if (!exp) throw Object.assign(new Error("This slide has no explanation yet"), { status: 404 });
+    const target = expectedLanguage(courseId).name;
+    if (!target) throw Object.assign(new Error("Pick the course's explanation language in its settings first"), { status: 400 });
+
+    const source = {
+      slide_title: exp.slideTitle,
+      tldr: exp.tldr,
+      explanation: exp.explanation,
+      pointers: exp.pointers.map((p) => ({ n: p.n, label: p.label, note: p.note })),
+      citation_notes: exp.citations.map((c) => ({ n: c.n, note: c.note })),
+      key_terms: exp.keyTerms,
+      check_question: exp.checkYourself?.question ?? "",
+      check_answer: exp.checkYourself?.answer ?? "",
+    };
+    const { data, usage } = await callJson(translateSchema, translateJsonSchema, {
+      system: TRANSLATE_SYSTEM,
+      max_tokens: 16000,
+      messages: [{ role: "user", content: `Translate into ${target}:\n\n${JSON.stringify(source, null, 2)}` }],
+    });
+
+    const f = files(courseId, docId);
+    fs.copyFileSync(f.slide(page), f.slide(page).replace(/\.json$/, ".before-translation.json"));
+    const pointerText = new Map(data.pointers.map((p) => [p.n, p]));
+    const citeNote = new Map(data.citation_notes.map((c) => [c.n, c.note]));
+    const result: SlideExplanation = {
+      ...exp,
+      slideTitle: data.slide_title,
+      tldr: data.tldr,
+      explanation: data.explanation,
+      pointers: exp.pointers.map((p) => ({ ...p, label: pointerText.get(p.n)?.label ?? p.label, note: pointerText.get(p.n)?.note ?? p.note })),
+      // Quotes stay in the material's own language: they're what the book actually says.
+      citations: exp.citations.map((c) => ({ ...c, note: citeNote.get(c.n) ?? c.note })),
+      keyTerms: data.key_terms.length ? data.key_terms : exp.keyTerms,
+      checkYourself: exp.checkYourself && data.check_question ? { question: data.check_question, answer: data.check_answer } : exp.checkYourself,
+      usage: addUsage(exp.usage, usage),
+    };
+    writeJson(f.slide(page), result);
+    try {
+      addTerms(courseId, docId, page, result.keyTerms);
+    } catch {
+      /* the dictionary is a bonus */
+    }
+    return result;
+  });
 }
 
 // ---------------------------------------------------------------------------

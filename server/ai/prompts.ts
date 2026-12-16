@@ -48,3 +48,17 @@ Build a plan:
 - section_index -1 means course-wide: the course book, the syllabus, a full summary of the whole course.
 
 Use the course's own language for section titles. Keep titles short, e.g. "Lecture 3 · Dynamic programming" when the topic is evident, else "Lecture 3".`;
+
+export const DRIVE_ADD_SYSTEM = `You add new files to a university course in a study app. The course was imported from a shared Google Drive folder and is already organised into sections (lectures, tutorials, weeks or topics); you see each section with the files already in it and the Drive folder each file came from. New files have appeared in the Drive folder since.
+
+For each new file choose:
+- section_index: the existing section it belongs with. Use the file name and its folder: numbering ("Lecture 9", "תרגול 9", "hw3"), dates and topics, compared with the files already in each section. If it starts a unit the course doesn't have yet (e.g. the next lecture after the last one), add a new section for it in new_sections, named in the style of the existing sections, and point to it (new sections are numbered after the existing ones). -1 for course-wide material such as the syllabus or the course book.
+- role: slides (lecture or tutorial presentations), reading (book chapters, notes, summaries), homework (assignments, their solutions), exam (past exams, quizzes), other (admin), or skip (a duplicate of a file already in the course, e.g. the PPTX of a deck that's already there as PDF; recordings; irrelevant files).
+
+Every new file id must appear exactly once in items.`;
+
+export const TRANSLATE_SYSTEM = `You translate a study explanation of a lecture slide into another language for a student. Translate every field faithfully: same content, same structure, nothing added or dropped.
+
+Keep exactly as they are: Markdown formatting, LaTeX ($...$ and $$...$$), code and code spans, and the markers [[p1]], [[c2]] and the like (they link to pointers on the slide and to citations; keep each next to the words it belongs to). Keep the pointer and citation numbers.
+
+Technical terms: use the term the field normally uses in the target language. When translating into Hebrew or Arabic, give the English term in parentheses the first time it appears, e.g. "ניתוח תחבירי (parsing)". Dictionary terms follow the same rule: "Hebrew name (English name)".`;

@@ -83,11 +83,22 @@ export function CoursePage() {
           <div className="flex items-center justify-between">
             <h2 className="font-display text-2xl font-semibold">Sections</h2>
             <div className="flex gap-2">
-              <Link to={`/import?courseId=${course.id}`}>
-                <Button size="sm" variant="ghost" icon={<CloudDownload className="size-4" />}>
-                  From Drive
-                </Button>
-              </Link>
+              {course.source?.type === "drive" ? (
+                <Link
+                  to={`/import?courseId=${course.id}&refresh=1`}
+                  title={`Look for new files in the course's Google Drive folder${course.source.checkedAt ? ` (last checked ${new Date(course.source.checkedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })})` : ""}`}
+                >
+                  <Button size="sm" variant="ghost" icon={<RefreshCw className="size-4" />}>
+                    Check Drive
+                  </Button>
+                </Link>
+              ) : (
+                <Link to={`/import?courseId=${course.id}`}>
+                  <Button size="sm" variant="ghost" icon={<CloudDownload className="size-4" />}>
+                    From Drive
+                  </Button>
+                </Link>
+              )}
               <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewSection(true)}>
                 New section
               </Button>
@@ -599,8 +610,20 @@ function CourseSettingsModal({ open, onClose, data }: { open: boolean; onClose: 
         <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} dir="auto" /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Code"><Input value={code} onChange={(e) => setCode(e.target.value)} /></Field>
-          <Field label="Explanations in" hint="Applies to new explanations">
-            <Select value={lang} onChange={setLang} options={LANGUAGES.map((l) => ({ value: l, label: l === "auto" ? "Same as slides" : l }))} />
+          <Field label="Explanations in" hint="New explanations use this. Older ones in another language get a Translate button in the reader.">
+            <Select
+              value={lang}
+              onChange={setLang}
+              options={LANGUAGES.map((l) => ({
+                value: l,
+                label:
+                  l === "auto"
+                    ? data.autoLanguage?.name
+                      ? `Auto: ${data.autoLanguage.name} (${data.autoLanguage.from === "default" ? "your default" : "from the slides"})`
+                      : "Auto (same language as the slides)"
+                    : l,
+              }))}
+            />
           </Field>
         </div>
         <Field label="Color">

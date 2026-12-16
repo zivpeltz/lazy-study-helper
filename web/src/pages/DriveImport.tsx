@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CloudDownload, Folder, Sparkles, ArrowRight, CheckCircle2, AlertCircle, Plus, Trash2, FileText, Presentation, BookOpen, ClipboardList, GraduationCap, Ban } from "lucide-react";
+import { CloudDownload, Folder, Sparkles, ArrowRight, CheckCircle2, AlertCircle, RefreshCw, Plus, Trash2, FileText, Presentation, BookOpen, ClipboardList, GraduationCap, Ban } from "lucide-react";
 import { api } from "../lib/api";
 import { keys, useJob, useSettings } from "../lib/hooks";
 import { KIND_LABEL, ROLE_LABEL, cx } from "../lib/util";
 import { Button, Field, Input, ProgressBar, Select, Spinner, Badge } from "../components/ui";
 import type { DocRole, DriveScan, ImportPlan, SectionKind } from "../../../shared/types";
 
-type Step = "link" | "scanning" | "planning" | "review" | "importing" | "done";
+type Step = "link" | "scanning" | "planning" | "review" | "uptodate" | "importing" | "done";
 type PlanRole = DocRole | "skip";
 
 const ROLE_OPTS: { value: PlanRole; label: string }[] = [
@@ -20,6 +20,8 @@ const ROLE_ICON: Record<PlanRole, typeof FileText> = { slides: Presentation, rea
 export function DriveImport() {
   const [params] = useSearchParams();
   const intoCourse = params.get("courseId") ?? undefined;
+  // "Check Drive" on a course page: read the course's saved folder straight away.
+  const checkDrive = params.get("refresh") === "1";
   const nav = useNavigate();
   const qc = useQueryClient();
   const settings = useSettings().data;
@@ -33,6 +35,13 @@ export function DriveImport() {
   const [scan, setScan] = useState<DriveScan | null>(null);
   const [plan, setPlan] = useState<ImportPlan | null>(null);
   const [planNote, setPlanNote] = useState<string | null>(null);
+  const [refresh, setRefresh] = useState(false);
+  const savedUrl = courseQ.data?.course.source?.url;
+
+  // Fill in the folder the course was imported from.
+  useEffect(() => {
+    if (savedUrl && !url) setUrl(savedUrl);
+  }, [savedUrl]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const scanJob = useJob(scanJobId);
   const importJob = useJob(importJobId);
@@ -49,10 +58,22 @@ export function DriveImport() {
       setScan(s);
       setStep("planning");
       api
-        .drivePlan(s)
+        .drivePlan(s, intoCourse)
         .then((r) => {
           setPlan(r.plan);
-          setPlanNote(r.ai ? r.plan.notes : `AI planning unavailable (${r.aiError}). Organised by folder instead.`);
+          setRefresh(Boolean(r.refresh));
+          qc.invalidateQueries({ queryKey: keys.course(intoCourse ?? "") });
+          if (r.refresh && !r.plan.items.length) {
+            setStep("uptodate");
+            return;
+          }
+          setPlanNote(
+            r.ai || !r.aiError
+              ? r.plan.notes
+              : r.refresh
+                ? `${r.plan.notes} (AI placement unavailable: ${r.aiError}. Each file was put next to the file with the closest name.)`
+                : `AI planning unavailable (${r.aiError}). Organised by folder instead.`,
+          );
           setStep("review");
         })
         .catch((e) => {
@@ -60,7 +81,7 @@ export function DriveImport() {
           setStep("link");
         });
     }
-  }, [scanJob.data, step]);
+  }, [scanJob.data, step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     const j = importJob.data;
@@ -70,16 +91,25 @@ export function DriveImport() {
     }
   }, [importJob.data, step, qc]);
 
-  const start = async () => {
+  const start = async (link = url) => {
     setError(null);
     try {
-      const j = await api.driveScan(url);
+      const j = await api.driveScan(link);
       setScanJobId(j.id);
       setStep("scanning");
     } catch (e) {
       setError((e as Error).message);
     }
   };
+
+  // Opened with "Check Drive": start reading the saved folder right away.
+  const [autoStarted, setAutoStarted] = useState(false);
+  useEffect(() => {
+    if (checkDrive && savedUrl && !autoStarted && step === "link") {
+      setAutoStarted(true);
+      start(savedUrl);
+    }
+  }, [checkDrive, savedUrl, autoStarted, step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const runImport = async () => {
     if (!scan || !plan) return;
@@ -94,13 +124,15 @@ export function DriveImport() {
         <div className="size-11 rounded-2xl grid place-items-center bg-accent-soft text-accent-ink">
           <CloudDownload className="size-6" />
         </div>
-        <h1 className="font-display text-4xl font-semibold tracking-tight">Import from Google Drive</h1>
+        <h1 className="font-display text-4xl font-semibold tracking-tight">{checkDrive ? "Check Drive for new files" : "Import from Google Drive"}</h1>
       </div>
       <p className="text-muted mb-8">
         {intoCourse && courseQ.data ? (
           <>Adding to <b className="text-ink-2" dir="auto">{courseQ.data.course.name}</b>. </>
         ) : null}
-        Paste the link to the course's shared folder. The AI looks at the whole folder tree and figures out which files are lectures, readings and homework, and which belong together.
+        {checkDrive
+          ? "Reads the course's Google Drive folder and lists the files that aren't in the course yet."
+          : "Paste the link to the course's shared folder. The AI looks at the whole folder tree and figures out which files are lectures, readings and homework, and which belong together."}
       </p>
 
       <Stepper step={step} />
@@ -138,7 +170,21 @@ export function DriveImport() {
       )}
 
       {step === "review" && scan && plan && (
-        <Review scan={scan} plan={plan} setPlan={setPlan} note={planNote} intoCourse={Boolean(intoCourse)} onImport={runImport} />
+        <Review scan={scan} plan={plan} setPlan={setPlan} note={planNote} intoCourse={Boolean(intoCourse)} refresh={refresh} onImport={runImport} />
+      )}
+
+      {step === "uptodate" && scan && (
+        <div className="rounded-3xl bg-surface border border-line shadow-card p-10 text-center">
+          <CheckCircle2 className="size-10 text-good mx-auto" />
+          <h3 className="font-display text-2xl font-semibold mt-3">Everything's already here</h3>
+          <p className="text-sm text-muted mt-1">
+            All {scan.files.filter((f) => f.importable).length} files in the Drive folder are in this course. Check again when new lectures are posted.
+          </p>
+          <div className="flex justify-center gap-2 mt-6">
+            <Button icon={<RefreshCw className="size-4" />} onClick={() => start()}>Check again</Button>
+            <Button variant="primary" onClick={() => nav(`/c/${intoCourse}`)}>Back to course <ArrowRight className="size-4" /></Button>
+          </div>
+        </div>
       )}
 
       {(step === "importing" || step === "done") && importJob.data && (
@@ -188,7 +234,7 @@ function Stepper({ step }: { step: Step }) {
     { id: "review", label: "Review plan" },
     { id: "importing", label: "Import" },
   ];
-  const idx = step === "link" || step === "scanning" ? 0 : step === "planning" || step === "review" ? 1 : 2;
+  const idx = step === "link" || step === "scanning" ? 0 : step === "planning" || step === "review" || step === "uptodate" ? 1 : 2;
   return (
     <div className="flex items-center gap-3 mb-6">
       {steps.map((s, i) => (
@@ -212,6 +258,7 @@ function Review({
   setPlan,
   note,
   intoCourse,
+  refresh = false,
   onImport,
 }: {
   scan: DriveScan;
@@ -219,6 +266,8 @@ function Review({
   setPlan: (p: ImportPlan) => void;
   note: string | null;
   intoCourse: boolean;
+  /** Only new files: the course's existing sections are listed but not editable. */
+  refresh?: boolean;
   onImport: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -260,15 +309,21 @@ function Review({
 
       {groups.map((g) => {
         const items = plan.items.filter((it) => it.section === g.index);
-        if (g.index === -1 && !items.length) return null;
         const sec = g.index >= 0 ? plan.sections[g.index] : null;
+        // Empty course-wide group, or (when adding new files) an existing section getting none.
+        if (!items.length && (g.index === -1 || (refresh && sec?.id))) return null;
         return (
           <div key={g.index} className="rounded-3xl bg-surface border border-line shadow-card">
             <div className="flex items-center gap-3 px-5 pt-4 pb-2">
               <div className="size-8 rounded-lg grid place-items-center bg-accent-soft text-accent-ink text-sm font-display font-semibold shrink-0">
                 {g.index === -1 ? <Folder className="size-4" /> : g.index + 1}
               </div>
-              {sec ? (
+              {sec?.id ? (
+                <>
+                  <h3 className="font-semibold flex-1 min-w-0 truncate" dir="auto">{sec.title}</h3>
+                  <Badge>In the course</Badge>
+                </>
+              ) : sec ? (
                 <>
                   <Input
                     className="h-9 font-semibold"
@@ -331,7 +386,9 @@ function Review({
         <Button variant="ghost" icon={<Plus className="size-4" />} onClick={() => setPlan({ ...plan, sections: [...plan.sections, { title: `Section ${plan.sections.length + 1}`, kind: "lecture" }] })}>
           Add section
         </Button>
-        <div className="text-sm text-muted ml-auto">{scan.files.filter((f) => f.importable).length} files found · {importing} to import</div>
+        <div className="text-sm text-muted ml-auto">
+          {refresh ? `${plan.items.length} new of ${scan.files.filter((f) => f.importable).length} in the folder` : `${scan.files.filter((f) => f.importable).length} files found`} · {importing} to import
+        </div>
         <Button variant="primary" loading={busy} disabled={!importing} onClick={() => { setBusy(true); onImport(); }} icon={<CloudDownload className="size-4" />}>
           Import {importing} files
         </Button>

@@ -68,7 +68,7 @@ export function Badge({ children, tone = "neutral", className }: { children: Rea
     warn: "bg-warn/15 text-[oklch(0.5_0.12_75)] dark:text-warn border-warn/25",
     bad: "bg-bad/10 text-bad border-bad/20",
   }[tone];
-  return <span className={cx("inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11.5px] font-semibold border", t, className)}>{children}</span>;
+  return <span className={cx("inline-flex items-center gap-1 h-6 px-2 rounded-full text-[11.5px] font-semibold border whitespace-nowrap", t, className)}>{children}</span>;
 }
 
 export function ProgressBar({ value, className, tone = "accent" }: { value: number; className?: string; tone?: "accent" | "good" }) {

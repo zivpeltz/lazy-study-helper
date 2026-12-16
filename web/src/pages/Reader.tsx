@@ -259,7 +259,7 @@ function ReaderInner() {
   return (
     <div style={hueStyle(course.hue)} className="h-full flex flex-col bg-bg">
       {/* Top bar */}
-      <header className="h-14 shrink-0 flex items-center gap-3 px-3 border-b border-line bg-surface/80 backdrop-blur-xl">
+      <header className="relative z-30 h-14 shrink-0 flex items-center gap-3 px-3 border-b border-line bg-surface/80 backdrop-blur-xl">
         <Link to={`/c/${courseId}`} className="size-9 grid place-items-center rounded-xl text-ink-2 hover:bg-bg-2" title="Back to course">
           <ArrowLeft className="size-[18px]" />
         </Link>
@@ -572,7 +572,7 @@ function DocumentView({ courseId, docId, courseHue, courseName }: { courseId: st
   const { doc, pages } = q.data;
   return (
     <div style={hueStyle(courseHue)} className="h-full flex flex-col">
-      <header className="h-14 shrink-0 flex items-center gap-3 px-3 border-b border-line bg-surface/80 backdrop-blur-xl">
+      <header className="relative z-30 h-14 shrink-0 flex items-center gap-3 px-3 border-b border-line bg-surface/80 backdrop-blur-xl">
         <Link to={`/c/${courseId}`} className="size-9 grid place-items-center rounded-xl text-ink-2 hover:bg-bg-2">
           <ArrowLeft className="size-[18px]" />
         </Link>

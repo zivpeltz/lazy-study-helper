@@ -2,7 +2,7 @@ import { Router } from "express";
 import { h } from "./util.ts";
 import { startJob } from "../jobs.ts";
 import { scanFolder } from "../drive/gdrive.ts";
-import { planWithAi, planHeuristic, runImport } from "../drive/importer.ts";
+import { planWithAi, planHeuristic, runImport, planNewFilesWithAi, importedFileIds, noteDriveCheck } from "../drive/importer.ts";
 import { friendlyError } from "../ai/client.ts";
 import type { DriveScan, ImportPlan } from "../../shared/types.ts";
 
@@ -25,7 +25,14 @@ driveRouter.post(
   "/plan",
   h(async (req, res) => {
     const scan = req.body?.scan as DriveScan;
+    const courseId = req.body?.courseId ? String(req.body.courseId) : null;
     if (!scan?.files) return res.status(400).json({ error: "Missing scan" });
+    // A course that already has files from Drive: only what's new, placed like its siblings.
+    if (courseId && importedFileIds(courseId).size) {
+      noteDriveCheck(courseId, scan);
+      const r = await planNewFilesWithAi(courseId, scan);
+      return res.json({ ...r, refresh: true });
+    }
     try {
       res.json({ plan: await planWithAi(scan), ai: true });
     } catch (err) {

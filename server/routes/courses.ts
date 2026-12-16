@@ -39,11 +39,13 @@ import {
   chatAboutSlide,
   deckStats,
   getGenProgress,
+  translateExplanation,
 } from "../ai/explain.ts";
 import { friendlyError } from "../ai/client.ts";
 import { getGlossary, deleteTerm, updateTerm } from "../store/glossary.ts";
 import { startJob, findRunning, pool } from "../jobs.ts";
-import type { DocRole, SectionKind } from "../../shared/types.ts";
+import type { DocRole, SectionKind, SlideExplanation } from "../../shared/types.ts";
+import { expectedLanguage, languageCheck } from "../ai/language.ts";
 
 export const coursesRouter = Router();
 
@@ -98,7 +100,7 @@ coursesRouter.get(
     const docs = listDocs(courseId);
     const explained: Record<string, number> = {};
     for (const d of docs) if (d.role === "slides") explained[d.id] = countExplained(courseId, d.id);
-    res.json({ course, docs, progress: getProgress(courseId), explained });
+    res.json({ course, docs, progress: getProgress(courseId), explained, language: expectedLanguage(courseId), autoLanguage: expectedLanguage(courseId, { ignoreCourse: true }) });
   }),
 );
 
@@ -248,6 +250,18 @@ coursesRouter.post(
 
 // ---------- AI: overview, explanations, chat ----------
 
+/** Mark an explanation that's in another language than the course's. */
+function withLanguage(courseId: string, exp: SlideExplanation | null): SlideExplanation | null {
+  if (!exp) return null;
+  let language = null;
+  try {
+    language = languageCheck(courseId, [exp.slideTitle, exp.tldr, exp.explanation]);
+  } catch {
+    /* never fail a read over this */
+  }
+  return { ...exp, language };
+}
+
 const aiErr = (res: import("express").Response, err: unknown) => {
   const e = friendlyError(err);
   res.status(e.status).json({ error: e.message, code: e.code });
@@ -287,7 +301,20 @@ coursesRouter.get(
     const courseId = param(req, "courseId");
     const docId = param(req, "docId");
     const page = Number(param(req, "page"));
-    res.json(getExplanation(courseId, docId, page));
+    res.json(withLanguage(courseId, getExplanation(courseId, docId, page)));
+  }),
+);
+
+/** Translate a saved explanation into the course's language. */
+coursesRouter.post(
+  "/:courseId/docs/:docId/explanations/:page/translate",
+  h(async (req, res) => {
+    const courseId = param(req, "courseId");
+    try {
+      res.json(withLanguage(courseId, await translateExplanation(courseId, param(req, "docId"), Number(param(req, "page")))));
+    } catch (err) {
+      aiErr(res, err);
+    }
   }),
 );
 

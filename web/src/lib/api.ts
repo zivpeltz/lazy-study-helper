@@ -52,6 +52,10 @@ export interface CourseDetail {
   docs: DocRecord[];
   progress: Record<string, Progress>;
   explained: Record<string, number>;
+  /** The language explanations should be in, and whether it's the course's choice, the default or detected. */
+  language: { name: string | null; from: "course" | "default" | "detected" | "none" };
+  /** What "Auto" resolves to for this course: the default language, else detected from the slides. */
+  autoLanguage: { name: string | null; from: "course" | "default" | "detected" | "none" };
 }
 
 export interface DocDetail {
@@ -117,6 +121,8 @@ export const api = {
   deleteTerm: (courseId: string, id: string) => req<{ ok: true }>("DELETE", `${c(courseId)}/glossary/${id}`),
   explained: (courseId: string, docId: string) => req<ExplainedList>("GET", `${d(courseId, docId)}/explanations`),
   explanation: (courseId: string, docId: string, page: number) => req<SlideExplanation | null>("GET", `${d(courseId, docId)}/explanations/${page}`),
+  translateExplanation: (courseId: string, docId: string, page: number) =>
+    req<SlideExplanation>("POST", `${d(courseId, docId)}/explanations/${page}/translate`),
   explain: (courseId: string, docId: string, page: number, force = false) =>
     req<SlideExplanation>("POST", `${d(courseId, docId)}/explanations/${page}`, { force }),
   explainAll: (courseId: string, docId: string) => req<JobInfo>("POST", `${d(courseId, docId)}/explain-all`),
@@ -128,7 +134,8 @@ export const api = {
   cancelJob: (id: string) => req<{ ok: boolean }>("POST", `/jobs/${id}/cancel`),
 
   driveScan: (url: string) => req<JobInfo>("POST", "/drive/scan", { url }),
-  drivePlan: (scan: DriveScan) => req<{ plan: ImportPlan; ai: boolean; aiError?: string }>("POST", "/drive/plan", { scan }),
+  drivePlan: (scan: DriveScan, courseId?: string) =>
+    req<{ plan: ImportPlan; ai: boolean; aiError?: string; refresh?: boolean }>("POST", "/drive/plan", { scan, courseId }),
   driveImport: (scan: DriveScan, plan: ImportPlan, courseId?: string) => req<JobInfo>("POST", "/drive/import", { scan, plan, courseId }),
 };
 

@@ -109,9 +109,6 @@ body {
 .prose-study > * + * {
   margin-top: 0.75em;
 }
-.prose-study p {
-  unicode-bidi: plaintext;
-}
 .prose-study strong {
   font-weight: 650;
 }

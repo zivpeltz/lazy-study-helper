@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { Link } from "react-router-dom";
-import { Sparkles, RefreshCw, BookOpen, Eye, EyeOff, KeyRound, Lightbulb, AlertCircle, Coffee, Target, Quote, HelpCircle } from "lucide-react";
+import { Sparkles, RefreshCw, BookOpen, Eye, EyeOff, KeyRound, Lightbulb, AlertCircle, Coffee, Target, Quote, HelpCircle, Languages } from "lucide-react";
 import { Markdown } from "../Markdown";
 import { Badge, Button } from "../ui";
 import { cx, money, textDir } from "../../lib/util";
+import { keys } from "../../lib/hooks";
 import type { SlideExplanation } from "../../../../shared/types";
 import type { MaterialTarget } from "./MaterialViewer";
 
@@ -109,7 +110,7 @@ export function ExplainPanel(p: Props) {
       )}
       <div className={cx("p-5 space-y-5 stagger", p.generating && "opacity-60", fresh(e.createdAt) && "animate-arrive rounded-3xl")} key={`${e.page}-${e.createdAt}`}>
         <div>
-          <div className="flex items-center gap-2 mb-2.5">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 mb-2.5">
             <Badge tone={imp.tone}>
               <imp.icon className="size-3" /> {imp.label}
             </Badge>
@@ -118,6 +119,7 @@ export function ExplainPanel(p: Props) {
                 <BookOpen className="size-3" /> {e.citations.length} from your material
               </Badge>
             )}
+            {e.language?.mismatch && <TranslateTag courseId={p.courseId} docId={p.docId} page={p.page} expected={e.language.expected} />}
           </div>
           <h2 className="font-display text-[22px] font-semibold leading-snug" dir={textDir(e.slideTitle)}>
             {e.slideTitle}
@@ -329,5 +331,42 @@ function GenProgressBar({ courseId, docId, page }: { courseId: string; docId: st
         <div className="h-full rounded-full bg-accent progress-live transition-[width] duration-500 ease-out" style={{ width: `${shown}%` }} />
       </div>
     </div>
+  );
+}
+
+/** This explanation isn't in the course's language: say so, and offer to translate it
+ *  (keeps the pointers, citations and math; cheaper than explaining the slide again). */
+function TranslateTag({ courseId, docId, page, expected }: { courseId: string; docId: string; page: number; expected: string }) {
+  const qc = useQueryClient();
+  const tr = useMutation({
+    mutationFn: () => api.translateExplanation(courseId, docId, page),
+    onSuccess: (res) => {
+      qc.setQueryData(keys.explanation(courseId, docId, page), res);
+      qc.invalidateQueries({ queryKey: keys.glossary(courseId) });
+    },
+  });
+  return (
+    <span className="inline-flex items-center gap-1 ml-auto">
+      <span title={`This explanation isn't in ${expected}, the course's explanation language. You can change the language in the course settings.`}>
+        <Badge tone="warn">
+          <Languages className="size-3" /> Not in {expected}
+        </Badge>
+      </span>
+      <button
+        onClick={() => tr.mutate()}
+        disabled={tr.isPending}
+        title={`Translate this explanation into ${expected}. Pointers, citations and math stay as they are.`}
+        className="h-6 px-2 rounded-lg text-[12px] font-semibold text-accent-ink hover:bg-accent-soft disabled:opacity-60 inline-flex items-center gap-1"
+      >
+        {tr.isPending ? (
+          <>
+            <RefreshCw className="size-3 animate-spin" /> Translating…
+          </>
+        ) : (
+          "Translate"
+        )}
+      </button>
+      {tr.isError && <span className="text-[11.5px] text-bad">{(tr.error as Error).message}</span>}
+    </span>
   );
 }
