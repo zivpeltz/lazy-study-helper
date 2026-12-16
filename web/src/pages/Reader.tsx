@@ -427,6 +427,7 @@ function ReaderInner() {
                 onPointer={onPointer}
                 onGenerate={(force) => request(page, force)}
                 onOpenMaterial={setMaterial}
+                onGoTo={(n) => go(n)}
               />
             )}
             {tab === "ask" && <ChatPanel courseId={courseId} docId={docId} page={page} hasKey={hasKey} />}

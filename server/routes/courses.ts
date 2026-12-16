@@ -350,9 +350,12 @@ coursesRouter.post(
     const job = startJob(
       { type: "explain-deck", title: `Explaining ${doc.title}`, courseId, docId, total: todo.length, message: "Reading the whole lecture first…" },
       async (j) => {
-        const hadOverview = Boolean(getOverview(courseId, docId));
-        const ov = await generateOverview(courseId, docId, { signal: j.signal });
-        if (!hadOverview) j.addCost(ov.usage.costUsd);
+        const before = getOverview(courseId, docId);
+        // Overviews from before skip/sequence marking: re-read the lecture once, which saves
+        // far more than it costs when many slides are still to explain.
+        const refresh = Boolean(before && before.sequences === undefined && todo.length >= 5);
+        const ov = await generateOverview(courseId, docId, { signal: j.signal, force: refresh });
+        if (!before || refresh) j.addCost(ov.usage.costUsd);
         let finished = 0;
         let failures = 0;
         let fatal: Error | null = null;

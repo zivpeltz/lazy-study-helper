@@ -78,6 +78,11 @@ export const overviewJsonSchema = obj({
     }),
     "The lecture's parts in order, 3-10 entries.",
   ),
+  skippable_pages: arr(int(), "Slides with nothing to learn: title, agenda, admin, 'Questions?', 'Thank you', section dividers with no content."),
+  sequences: arr(
+    obj({ first_page: int(), last_page: int(), title: str("What the sequence shows, e.g. 'Running Dijkstra step by step'.") }),
+    "Runs of 3+ consecutive slides that build one thing step by step (an algorithm run, a pipeline's stages, a derivation, an animation split over slides). Empty if none.",
+  ),
   relevant_material: arr(
     obj({ material_id: str(), from_page: int(), to_page: int(), why: str() }),
     "Page ranges of the written material that cover this lecture. Empty if none fits.",
@@ -90,6 +95,8 @@ export const overviewSchema = z.object({
   key_concepts: z.array(z.object({ term: z.string(), explanation: z.string() })).default([]),
   prerequisites: z.array(z.string()).default([]),
   outline: z.array(z.object({ page: z.number(), title: z.string(), search_terms: z.array(z.string()).default([]) })).default([]),
+  skippable_pages: z.array(z.number()).default([]),
+  sequences: z.array(z.object({ first_page: z.number(), last_page: z.number(), title: z.string() })).default([]),
   relevant_material: z
     .array(z.object({ material_id: z.string(), from_page: z.number(), to_page: z.number(), why: z.string() }))
     .default([]),

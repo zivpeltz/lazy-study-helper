@@ -130,6 +130,10 @@ export interface SlideExplanation {
   usage: Usage;
   createdAt: string;
   usedMaterial: boolean;
+  /** Part of a step-by-step sequence of slides (the first slide explains the whole of it). */
+  sequence?: SlideSequence;
+  /** A skippable slide noted without asking the AI. */
+  stub?: boolean;
   /** Added when served (not stored): the course's language and whether this one differs. */
   language?: { expected: string; mismatch: boolean } | null;
 }
@@ -143,8 +147,18 @@ export interface DeckOverview {
   outline: { page: number; title: string }[];
   relevantMaterial: { docId: string; docTitle: string; fromPage: number; toPage: number; why: string }[];
   searchTerms: string[];
+  /** Slides with nothing to learn: they get a short note instead of an AI explanation. */
+  skippable?: number[];
+  /** Runs of slides that build one thing step by step: explained once, then step by step. */
+  sequences?: SlideSequence[];
   usage: Usage;
   createdAt: string;
+}
+
+export interface SlideSequence {
+  first: number;
+  last: number;
+  title: string;
 }
 
 export interface ChatMessage {

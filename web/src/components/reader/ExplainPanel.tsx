@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../lib/api";
 import { Link } from "react-router-dom";
-import { Sparkles, RefreshCw, BookOpen, Eye, EyeOff, KeyRound, Lightbulb, AlertCircle, Coffee, Target, Quote, HelpCircle, Languages } from "lucide-react";
+import { Sparkles, RefreshCw, BookOpen, Eye, EyeOff, KeyRound, Lightbulb, AlertCircle, Coffee, Target, Quote, HelpCircle, Languages, ListOrdered, ChevronDown } from "lucide-react";
 import { Markdown } from "../Markdown";
 import { Badge, Button } from "../ui";
 import { cx, money, textDir } from "../../lib/util";
 import { keys } from "../../lib/hooks";
-import type { SlideExplanation } from "../../../../shared/types";
+import type { SlideExplanation, SlideSequence } from "../../../../shared/types";
 import type { MaterialTarget } from "./MaterialViewer";
 
 interface Props {
@@ -24,6 +24,8 @@ interface Props {
   onPointer: (n: number | null, pin?: boolean) => void;
   onGenerate: (force?: boolean) => void;
   onOpenMaterial: (t: MaterialTarget) => void;
+  /** Jump to another slide (sequence steps). */
+  onGoTo?: (page: number) => void;
 }
 
 const IMPORTANCE = {
@@ -109,6 +111,7 @@ export function ExplainPanel(p: Props) {
         </div>
       )}
       <div className={cx("p-5 space-y-5 stagger", p.generating && "opacity-60", fresh(e.createdAt) && "animate-arrive rounded-3xl")} key={`${e.page}-${e.createdAt}`}>
+        {e.sequence && <SequenceStrip seq={e.sequence} page={p.page} onGoTo={p.onGoTo} />}
         <div>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 mb-2.5">
             <Badge tone={imp.tone}>
@@ -131,9 +134,17 @@ export function ExplainPanel(p: Props) {
           <Markdown className="!text-[15px] font-medium">{e.tldr}</Markdown>
         </div>
 
-        <Markdown activePointer={p.active} onPointer={p.onPointer} onCitation={openCite} citationLabel={citeLabel}>
-          {e.explanation}
-        </Markdown>
+        {e.stub ? (
+          <Button size="sm" icon={<Sparkles className="size-3.5" />} onClick={() => p.onGenerate(true)}>
+            Explain anyway
+          </Button>
+        ) : (
+          <Markdown activePointer={p.active} onPointer={p.onPointer} onCitation={openCite} citationLabel={citeLabel}>
+            {e.explanation}
+          </Markdown>
+        )}
+
+        {e.sequence && p.page > e.sequence.first && <SequenceWhole courseId={p.courseId} docId={p.docId} seq={e.sequence} />}
 
         {e.pointers.length > 0 && (
           <Section title="Look here" icon={<Eye className="size-3.5" />}>
@@ -368,5 +379,55 @@ function TranslateTag({ courseId, docId, page, expected }: { courseId: string; d
       </button>
       {tr.isError && <span className="text-[11.5px] text-bad">{(tr.error as Error).message}</span>}
     </span>
+  );
+}
+
+/** Where this slide sits in a step-by-step sequence; click a step to go there. */
+function SequenceStrip({ seq, page, onGoTo }: { seq: SlideSequence; page: number; onGoTo?: (page: number) => void }) {
+  const steps = Array.from({ length: seq.last - seq.first + 1 }, (_, i) => seq.first + i);
+  return (
+    <div className="rounded-2xl border border-line bg-surface-2 px-3 py-2.5">
+      <div className="flex items-center gap-1.5 text-[12px] text-muted mb-2">
+        <ListOrdered className="size-3.5 shrink-0" />
+        <span className="truncate" dir="auto">
+          Slides {seq.first}–{seq.last} · <b className="text-ink-2 font-semibold">{seq.title}</b>
+        </span>
+      </div>
+      <div className="flex flex-wrap gap-1">
+        {steps.map((n) => (
+          <button
+            key={n}
+            onClick={() => onGoTo?.(n)}
+            title={n === seq.first ? "The whole sequence is explained here" : `Step ${n - seq.first + 1}`}
+            className={cx(
+              "h-7 min-w-7 px-1.5 rounded-lg text-[12px] font-semibold tabular-nums transition",
+              n === page ? "bg-accent text-white" : "bg-surface border border-line text-ink-2 hover:border-accent/50",
+            )}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** On a later step: the sequence's full explanation (written on its first slide), folded away. */
+function SequenceWhole({ courseId, docId, seq }: { courseId: string; docId: string; seq: SlideSequence }) {
+  const [open, setOpen] = useState(false);
+  const q = useQuery({ queryKey: keys.explanation(courseId, docId, seq.first), queryFn: () => api.explanation(courseId, docId, seq.first), enabled: open });
+  return (
+    <div className="rounded-2xl border border-line">
+      <button onClick={() => setOpen(!open)} className="w-full flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold text-ink-2 hover:bg-surface-2 rounded-2xl">
+        <ListOrdered className="size-4 text-accent" />
+        The whole sequence (explained on slide {seq.first})
+        <ChevronDown className={cx("size-4 ml-auto transition-transform", open && "rotate-180")} />
+      </button>
+      {open && (
+        <div className="px-4 pb-4">
+          {q.data ? <Markdown noTerms>{q.data.explanation.replace(/\[\[[pc]\d+\]\]/g, "")}</Markdown> : <div className="text-sm text-muted">Loading…</div>}
+        </div>
+      )}
+    </div>
   );
 }

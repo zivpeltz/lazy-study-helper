@@ -28,7 +28,11 @@ Write an overview that lets the student understand what the lecture is about bef
 
 Match the lecture to the written material: give the page ranges that cover the same content, using the material ids and page numbers from the tables of contents. Prefer material scoped to this lecture's section, then course-wide material. Leave relevant_material empty rather than guess.
 
-For each part, list search terms that would find the matching passages in the written material by keyword search, in the material's language (translate if the slides are in another language). Use Markdown and LaTeX ($...$) where useful.`;
+For each part, list search terms that would find the matching passages in the written material by keyword search, in the material's language (translate if the slides are in another language). Use Markdown and LaTeX ($...$) where useful.
+
+To save the student's AI budget, also mark:
+- skippable_pages: slides with nothing to learn (title, agenda, admin, "Questions?", "Thank you", bare section dividers). They won't be explained. When unsure, don't mark it.
+- sequences: runs of 3 or more consecutive slides that build one thing step by step, such as an algorithm run on an example, the stages of a pipeline, a derivation, or one diagram filled in over several slides. They're explained once as a whole, then briefly step by step. Only real step-by-step runs, not just slides on the same topic.`;
 
 export const CHAT_SYSTEM = `You are a patient tutor helping a university student understand one lecture slide. You can see the slide, its text, the explanation the student has already read, and sometimes excerpts from the course's written material.
 

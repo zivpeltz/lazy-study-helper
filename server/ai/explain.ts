@@ -165,6 +165,12 @@ export function generateOverview(courseId: string, docId: string, opts: { force?
           return { docId: d.id, docTitle: d.title, fromPage: from, toPage: to, why: r.why };
         }),
       searchTerms: [...new Set(data.outline.flatMap((o) => o.search_terms))],
+      skippable: [...new Set(data.skippable_pages)].filter((p) => p >= 1 && p <= pages.length).sort((a, b) => a - b),
+      sequences: data.sequences
+        .map((q) => ({ first: Math.min(q.first_page, q.last_page), last: Math.max(q.first_page, q.last_page), title: q.title }))
+        .filter((q) => q.first >= 1 && q.last <= pages.length && q.last - q.first >= 2 && q.last - q.first <= 15)
+        .sort((a, b) => a.first - b.first)
+        .filter((q, i, all) => i === 0 || q.first > all[i - 1].last), // no overlaps
       usage,
       createdAt: new Date().toISOString(),
     };
@@ -238,7 +244,7 @@ async function explainSlideInner(
   courseId: string,
   docId: string,
   page: number,
-  opts: { signal?: AbortSignal },
+  opts: { force?: boolean; signal?: AbortSignal },
   prog: GenProgress,
 ): Promise<SlideExplanation> {
   {
@@ -253,6 +259,36 @@ async function explainSlideInner(
     prog.phase = "reading";
     let usage: Usage = { ...overview.usage, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
 
+    const seq = overview.sequences?.find((q) => page >= q.first && page <= q.last);
+    const isStep = Boolean(seq && page > seq.first);
+
+    // Nothing to learn here (title, agenda, admin…): a short note, no AI call.
+    // "Explain anyway" (force) still gets a real explanation.
+    if (!opts.force && !seq && overview.skippable?.includes(page)) {
+      const firstLine = info.text.split("\n").map((l) => l.trim()).find(Boolean);
+      const stub: SlideExplanation = {
+        docId,
+        page,
+        slideTitle: clip(firstLine ?? `Slide ${page}`, 80),
+        tldr: "Nothing to learn on this slide (a title, agenda or admin slide), so it wasn't sent to the AI.",
+        explanation: "",
+        importance: "skippable",
+        pointers: [],
+        citations: [],
+        keyTerms: [],
+        checkYourself: null,
+        usage,
+        createdAt: new Date().toISOString(),
+        usedMaterial: false,
+        stub: true,
+      };
+      writeJson(files(courseId, docId).slide(page), stub);
+      return stub;
+    }
+
+    // A later step of a sequence builds on the sequence's first slide, which explains the whole run.
+    const head = seq && isStep ? await explainSlide(courseId, docId, seq.first, { signal: opts.signal }) : null;
+
     const img = await aiImage(courseId, docId, info);
     const px = (b: { x: number; y: number; w: number; h: number }) =>
       `(${Math.round(b.x * img.w)},${Math.round(b.y * img.h)})-(${Math.round((b.x + b.w) * img.w)},${Math.round((b.y + b.h) * img.h)})`;
@@ -261,14 +297,21 @@ async function explainSlideInner(
     // lecture (written in the material's language, which bridges e.g. Hebrew slides and an English book).
     const terms = termsForPage(courseId, docId, page);
     const query = `${info.text}\n${terms.join(" ")}`;
-    const hits = materialDocs(courseId).length
+    // Steps of a sequence skip the material: the sequence's explanation already drew on it.
+    const hits = materialDocs(courseId).length && !isStep
       ? retrieve(courseId, query, { sectionId: doc.sectionId, ranges: overview.relevantMaterial, k: 5 })
       : [];
     const excerpts = hits.map((h, i) => ({ id: `E${i + 1}`, ...h }));
 
     const neighbor = (n: number) => (pages[n - 1] ? clip(pages[n - 1].text, 600) || "(image only)" : null);
     const prev = neighbor(page - 1);
-    const next = neighbor(page + 1);
+    const next = isStep ? null : neighbor(page + 1);
+    const sequenceSlides =
+      seq && !isStep
+        ? `<sequence_slides>\n${Array.from({ length: seq.last - seq.first }, (_, i) => seq.first + 1 + i)
+            .map((n) => `<slide n="${n}">\n${clip(pages[n - 1]?.text ?? "", 700) || "(image only)"}\n</slide>`)
+            .join("\n")}\n</sequence_slides>`
+        : "";
 
     const slideText = [
       `This is slide ${page} of ${pages.length}. The image above is ${img.w}x${img.h} pixels; give any pixel box in that coordinate system.`,
@@ -276,7 +319,8 @@ async function explainSlideInner(
         ? `<text_blocks>\n${info.blocks.map((b) => `${b.id} ${px(b)}: ${clip(b.text, 400)}`).join("\n")}\n</text_blocks>`
         : `<text_blocks>None: the slide is an image (scan, handwriting or figure). Read it from the picture.</text_blocks>`,
       prev ? `<previous_slide n="${page - 1}">\n${prev}\n</previous_slide>` : "",
-      next ? `<next_slide n="${page + 1}">\n${next}\n</next_slide>` : "",
+      sequenceSlides || (next ? `<next_slide n="${page + 1}">\n${next}\n</next_slide>` : ""),
+      head && seq ? `<sequence_explanation slides="${seq.first}-${seq.last}" title="${seq.title}">\n${clip(head.explanation, 3500)}\n</sequence_explanation>` : "",
       excerpts.length
         ? `<material_excerpts>\n${excerpts
             .map(
@@ -292,7 +336,11 @@ async function explainSlideInner(
           : "";
       })(),
       "",
-      `Explain slide ${page}.`,
+      seq && !isStep
+        ? `Slide ${page} starts a sequence (slides ${seq.first}-${seq.last}): "${seq.title}". Explain the whole sequence here: what it builds and how it unfolds step by step, referring to the later slides by number (their text is above). The later slides will each get only a short note, so this is where the full explanation goes. Pointers and text blocks refer to this slide only.`
+        : isStep && seq
+          ? `Slide ${page} is step ${page - seq.first + 1} of ${seq.last - seq.first + 1} in the sequence explained above, which the student has already read. Explain only what this slide adds or changes, in 2-5 sentences, with pointers to where it shows. One short tldr sentence. No key terms unless the slide brings in a new one; check_yourself may be empty.`
+          : `Explain slide ${page}.`,
     ]
       .filter(Boolean)
       .join("\n");
@@ -377,6 +425,7 @@ async function explainSlideInner(
       usage,
       createdAt: new Date().toISOString(),
       usedMaterial: excerpts.length > 0,
+      ...(seq ? { sequence: seq } : {}),
     };
     writeJson(files(courseId, docId).slide(page), result);
     try {
