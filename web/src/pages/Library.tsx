@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, CloudDownload, BookOpen, Presentation, Sparkles, MoreHorizontal, Trash2, GraduationCap } from "lucide-react";
+import { Plus, CloudDownload, FolderOpen, BookOpen, Presentation, Sparkles, MoreHorizontal, Trash2, GraduationCap } from "lucide-react";
 import { api } from "../lib/api";
 import { keys } from "../lib/hooks";
 import { cx, hueStyle, pct, plural, timeAgo, LANGUAGES } from "../lib/util";
@@ -13,6 +13,21 @@ const HUES = [262, 300, 340, 20, 55, 145, 190, 225];
 export function Library() {
   const { data: courses, isLoading } = useQuery({ queryKey: keys.courses, queryFn: api.courses });
   const [creating, setCreating] = useState(false);
+  const nav = useNavigate();
+  const qc = useQueryClient();
+  const [importing, setImporting] = useState(false);
+  const openFile = (file: File | undefined) => {
+    if (!file) return;
+    setImporting(true);
+    api
+      .importCourse(file)
+      .then((c) => {
+        qc.invalidateQueries({ queryKey: keys.courses });
+        nav(`/c/${c.id}`);
+      })
+      .catch((e) => alert(e.message))
+      .finally(() => setImporting(false));
+  };
 
   return (
     <>
@@ -22,6 +37,14 @@ export function Library() {
           <p className="text-muted mt-2">Pick up where you left off, or bring in a new course.</p>
         </div>
         <div className="flex gap-2">
+          <label title="Open a course a classmate exported (.lshcourse)">
+            <input type="file" accept=".lshcourse,.zip" className="hidden" onChange={(e) => openFile(e.target.files?.[0])} disabled={importing} />
+            <span className="inline-flex">
+              <Button loading={importing} icon={<FolderOpen className="size-4" />} onClick={(e) => (e.currentTarget.parentElement?.previousElementSibling as HTMLInputElement | null)?.click()}>
+                Open course file
+              </Button>
+            </span>
+          </label>
           <Link to="/import">
             <Button icon={<CloudDownload className="size-4" />}>Import from Drive</Button>
           </Link>

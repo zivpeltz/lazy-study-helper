@@ -23,6 +23,7 @@ import {
   Library as LibraryIcon,
   Wand2,
   FileQuestion,
+  Download,
 } from "lucide-react";
 import { api, pageImage, type CourseDetail } from "../lib/api";
 import { keys, useJobs } from "../lib/hooks";
@@ -633,7 +634,28 @@ function CourseSettingsModal({ open, onClose, data }: { open: boolean; onClose: 
             ))}
           </div>
         </Field>
+        <ShareCourse courseId={c.id} />
       </div>
     </Modal>
+  );
+}
+
+/** Export the course to one file to give classmates, with the explanations already made. */
+function ShareCourse({ courseId }: { courseId: string }) {
+  const [chats, setChats] = useState(false);
+  return (
+    <div className="rounded-2xl border border-line bg-surface-2 p-4">
+      <div className="text-sm font-semibold">Share with classmates</div>
+      <p className="text-[12.5px] text-muted mt-1">
+        Saves the course as one <b>.lshcourse</b> file: its files, explanations, lecture overviews and dictionary. Your progress and API keys are never included. Classmates open it from <b>Your courses → Open course file</b>.
+      </p>
+      <label className="flex items-center gap-2 text-[13px] mt-3">
+        <input type="checkbox" checked={chats} onChange={(e) => setChats(e.target.checked)} />
+        Include my Ask chats
+      </label>
+      <a href={api.exportUrl(courseId, chats)} download className="inline-block mt-3">
+        <Button size="sm" icon={<Download className="size-4" />}>Export course</Button>
+      </a>
+    </div>
   );
 }

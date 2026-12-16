@@ -46,6 +46,7 @@ import { getGlossary, deleteTerm, updateTerm } from "../store/glossary.ts";
 import { startJob, findRunning, pool } from "../jobs.ts";
 import type { DocRole, SectionKind, SlideExplanation } from "../../shared/types.ts";
 import { expectedLanguage, languageCheck } from "../ai/language.ts";
+import { exportCourse, importCourse } from "../store/share.ts";
 
 export const coursesRouter = Router();
 
@@ -101,6 +102,31 @@ coursesRouter.get(
     const explained: Record<string, number> = {};
     for (const d of docs) if (d.role === "slides") explained[d.id] = countExplained(courseId, d.id);
     res.json({ course, docs, progress: getProgress(courseId), explained, language: expectedLanguage(courseId), autoLanguage: expectedLanguage(courseId, { ignoreCourse: true }) });
+  }),
+);
+
+// ---------- sharing: export a course to one file, import one ----------
+
+coursesRouter.get(
+  "/:courseId/export",
+  h((req, res) => {
+    const { name, data } = exportCourse(param(req, "courseId"), { chats: req.query.chats === "1" });
+    res.setHeader("Content-Type", "application/zip");
+    res.setHeader("Content-Disposition", `attachment; filename="course.lshcourse"; filename*=UTF-8''${encodeURIComponent(name)}`);
+    res.send(Buffer.from(data));
+  }),
+);
+
+coursesRouter.post(
+  "/import",
+  upload.single("file"),
+  h((req, res) => {
+    if (!req.file) return res.status(400).json({ error: "No file" });
+    try {
+      res.json(importCourse(req.file.path));
+    } finally {
+      fs.rm(req.file.path, { force: true }, () => {});
+    }
   }),
 );
 

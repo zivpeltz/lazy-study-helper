@@ -91,6 +91,15 @@ export const api = {
 
   courses: () => req<CourseSummary[]>("GET", "/courses"),
   course: (id: string) => req<CourseDetail>("GET", c(id)),
+  exportUrl: (id: string, chats = false) => `/api${c(id)}/export${chats ? "?chats=1" : ""}`,
+  importCourse: async (file: File): Promise<Course> => {
+    const form = new FormData();
+    form.append("file", file);
+    const r = await fetch("/api/courses/import", { method: "POST", body: form });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.error ?? `Import failed (${r.status})`);
+    return body as Course;
+  },
   createCourse: (body: Partial<Course>) => req<Course>("POST", "/courses", body),
   updateCourse: (id: string, body: Partial<Course>) => req<Course>("PATCH", c(id), body),
   deleteCourse: (id: string) => req<{ ok: boolean }>("DELETE", c(id)),
