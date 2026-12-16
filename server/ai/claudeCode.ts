@@ -325,7 +325,8 @@ function runOnce(req: CliRequest): Promise<CliResult> {
       settled = true;
       clearTimeout(timer);
       req.signal?.removeEventListener("abort", onAbort);
-      fs.rm(work, { recursive: true, force: true }, () => {});
+      // The folder is removed on "close", not here: on Windows a killed child that's still
+      // exiting keeps its working folder locked, and the removal would fail.
       if (err) reject(err);
       else resolve(value!);
     };
@@ -377,8 +378,13 @@ function runOnce(req: CliRequest): Promise<CliResult> {
     child.stderr.on("data", (d: string) => {
       if (stderr.length < 8000) stderr += d;
     });
-    child.on("error", (err) => finish(new CliError(`Couldn't start Claude Code: ${err.message}`, 500)));
+    const removeWork = () => fs.rm(work, { recursive: true, force: true }, () => {});
+    child.on("error", (err) => {
+      removeWork(); // a child that never started emits no "close"
+      finish(new CliError(`Couldn't start Claude Code: ${err.message}`, 500));
+    });
     child.on("close", (code) => {
+      removeWork();
       handle(buf);
       const r = result as ResultEvent | null;
       if (!r) return finish(classify(stderr || `claude exited with code ${code}`));

@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 // Only one copy at a time: a second launch focuses the open window.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -17,12 +18,14 @@ function adoptShellPath() {
   if (process.platform === "win32") return;
   const shellBin = process.env.SHELL || (process.platform === "darwin" ? "/bin/zsh" : "/bin/bash");
   try {
-    const out = execFileSync(shellBin, ["-ilc", 'printf "__LSH_PATH__%s__LSH_PATH__" "$PATH"'], {
+    // `env` prints PATH ":"-joined in every shell; fish would expand "$PATH" space-joined.
+    const out = execFileSync(shellBin, ["-ilc", "echo __LSH_ENV__; env"], {
       encoding: "utf8",
       timeout: 5000,
       stdio: ["ignore", "pipe", "ignore"],
     });
-    const shellPath = /__LSH_PATH__(.*)__LSH_PATH__/s.exec(out)?.[1];
+    const env = out.slice(out.lastIndexOf("__LSH_ENV__"));
+    const shellPath = /^PATH=(.*)$/m.exec(env)?.[1];
     if (shellPath) {
       const parts = [...shellPath.split(path.delimiter), ...(process.env.PATH ?? "").split(path.delimiter)];
       process.env.PATH = [...new Set(parts.filter(Boolean))].join(path.delimiter);
@@ -75,7 +78,7 @@ async function startBackend(): Promise<string> {
 }
 
 function windowIcon(): string | undefined {
-  const file = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "build", "icon.png");
+  const file = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "build", "icon.png");
   return process.platform === "linux" && fs.existsSync(file) ? file : undefined;
 }
 

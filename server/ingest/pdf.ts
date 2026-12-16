@@ -4,7 +4,8 @@ import { getDocument, Util, type PDFDocumentProxy } from "pdfjs-dist/legacy/buil
 import { PDFJS_DIR } from "../config.ts";
 import type { PageInfo, TextBlock } from "../../shared/types.ts";
 
-const dirUrl = (p: string) => p + path.sep;
+// pdf.js insists these end in "/" (path.sep is "\" on Windows); Node's fs accepts "/" everywhere.
+const dirUrl = (p: string) => p.split(path.sep).join("/") + "/";
 
 // ---------- document cache ----------
 

@@ -15,7 +15,25 @@ export function writeJson(file: string, data: unknown, mode?: number): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.${randomBytes(4).toString("hex")}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(data, null, 2), mode ? { mode } : undefined);
-  fs.renameSync(tmp, file);
+  renameRetrying(tmp, file);
+}
+
+/** On Windows a rename over a file fails for a moment while an antivirus or the search
+ *  indexer has it open (EPERM/EACCES/EBUSY); try again for up to ~1 s. */
+function renameRetrying(from: string, to: string): void {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(from, to);
+      return;
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (process.platform !== "win32" || attempt >= 10 || !["EPERM", "EACCES", "EBUSY"].includes(code ?? "")) {
+        fs.rmSync(from, { force: true });
+        throw err;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20 * (attempt + 1));
+    }
+  }
 }
 
 export function exists(p: string): boolean {
