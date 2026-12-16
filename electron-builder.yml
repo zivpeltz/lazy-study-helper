@@ -56,7 +56,8 @@ linux:
       arch: [x64]
     - target: rpm
       arch: [x64]
-  icon: build/icon.png
+  # A folder of sizes: icon themes look up 16-512 px, not a single 1024 px image.
+  icon: build/icons
   category: Education
   syncDesktopName: true
   synopsis: Catch up on a course from its slides

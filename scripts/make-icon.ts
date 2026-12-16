@@ -18,6 +18,16 @@ g.shadowBlur = 40;
 g.shadowOffsetY = 14;
 g.drawImage(logo, x, x, TILE, TILE);
 
-fs.mkdirSync("build", { recursive: true });
+fs.mkdirSync("build/icons", { recursive: true });
 fs.writeFileSync("build/icon.png", c.toBuffer("image/png"));
 console.log("build/icon.png");
+
+// Linux icon themes look up fixed sizes (hicolor has no 1024×1024), so ship the usual ones.
+for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
+  const small = createCanvas(size, size);
+  const sg = small.getContext("2d");
+  sg.imageSmoothingQuality = "high";
+  sg.drawImage(c, 0, 0, size, size);
+  fs.writeFileSync(`build/icons/${size}x${size}.png`, small.toBuffer("image/png"));
+}
+console.log("build/icons/*.png");
