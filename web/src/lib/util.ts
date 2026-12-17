@@ -1,4 +1,4 @@
-import type { DocRole, SectionKind } from "../../../shared/types";
+import type { AiProvider, Course, DocRole, Provenance, SectionKind } from "../../../shared/types";
 
 export const ROLE_LABEL: Record<DocRole, string> = {
   slides: "Slides",
@@ -44,6 +44,21 @@ export function timeAgo(iso: string): string {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return `${Math.floor(s / 86400)}d ago`;
 }
+
+/** "Tel Aviv University · Computer Science · Fall 2026": the course's details, as one line. */
+export const courseByline = (c: Pick<Course, "university" | "faculty" | "term">) => [c.university, c.faculty, c.term].filter(Boolean).join(" · ");
+
+const PROVIDER_LABEL: Record<AiProvider, string> = {
+  api: "Anthropic API",
+  "claude-code": "Claude subscription",
+  openai: "OpenAI",
+  gemini: "Gemini",
+  compatible: "OpenAI-compatible server",
+};
+
+/** "Claude subscription · medium effort · app 0.1.5" */
+export const provenanceLabel = (p: Provenance) =>
+  [PROVIDER_LABEL[p.provider] ?? p.provider, p.effort ? `${p.effort} effort` : "", `app ${p.appVersion}`].filter(Boolean).join(" · ");
 
 export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 

@@ -7,7 +7,8 @@ import { runClaude, CliError } from "./claudeCode.ts";
 import { toPlain } from "./plain.ts";
 import { openaiJson, openaiStream, openaiModels, OPENAI_BASE, type OpenAiTarget } from "./openai.ts";
 import { geminiJson, geminiStream, geminiModels } from "./gemini.ts";
-import type { AiProvider } from "../../shared/types.ts";
+import type { AiProvider, Effort, Provenance } from "../../shared/types.ts";
+import { APP_VERSION } from "../config.ts";
 import type { Settings } from "../store/settings.ts";
 
 import { AiError } from "./errors.ts";
@@ -106,9 +107,28 @@ export function friendlyError(err: unknown): AiError {
 
 // ---- requests ----
 
-type Params = Omit<Anthropic.Beta.MessageCreateParamsNonStreaming, "model" | "max_tokens" | "betas"> & { max_tokens?: number };
+type Params = Omit<Anthropic.Beta.MessageCreateParamsNonStreaming, "model" | "max_tokens" | "betas"> & {
+  max_tokens?: number;
+  /** Cap the effort for this call (easy tasks); never raises it above the user's setting. */
+  effort?: Effort;
+};
 
-function baseParams(model: string) {
+const EFFORT_RANK: Record<Effort, number> = { low: 0, medium: 1, high: 2 };
+
+/** The user's effort, lowered to the call's cap when the call asks for less. */
+function effortFor(cap?: Effort): Effort {
+  const own = getSettings().effort;
+  return cap && EFFORT_RANK[cap] < EFFORT_RANK[own] ? cap : own;
+}
+
+/** What is answering a call right now: recorded on what it writes. `model` is the one the
+ *  provider reported, when there is one. */
+export function provenance(model?: string, cap?: Effort): Provenance {
+  const s = getSettings();
+  return { provider: s.provider, model: model && model !== "unknown" ? model : s.model, effort: effortFor(cap), appVersion: APP_VERSION };
+}
+
+function baseParams(model: string, cap?: Effort) {
   const s = getSettings();
   const extra: Partial<Anthropic.Beta.MessageCreateParamsNonStreaming> = {};
   const betas: string[] = [];
@@ -116,7 +136,7 @@ function baseParams(model: string) {
     betas.push("server-side-fallback-2026-07-01");
     extra.fallbacks = "default";
   }
-  return { s, extra, betas, effort: EFFORT_MODELS.test(model) ? s.effort : undefined };
+  return { s, extra, betas, effort: EFFORT_MODELS.test(model) ? effortFor(cap) : undefined };
 }
 
 function checkStop(msg: Anthropic.Beta.BetaMessage): void {
@@ -133,10 +153,10 @@ function checkStop(msg: Anthropic.Beta.BetaMessage): void {
 const COMPAT_LABEL = (url: string) =>
   /openrouter\.ai/.test(url) ? "OpenRouter" : /localhost:11434|ollama/.test(url) ? "Ollama" : /localhost:1234/.test(url) ? "LM Studio" : /groq\.com/.test(url) ? "Groq" : /deepseek/.test(url) ? "DeepSeek" : "The AI server";
 
-function openAiTarget(s: Settings): OpenAiTarget {
+function openAiTarget(s: Settings, cap?: Effort): OpenAiTarget {
   if (s.provider === "openai") {
     if (!s.openaiApiKey) throw new AiError("Add your OpenAI API key in Settings to generate explanations.", 401, "no_key");
-    return { baseUrl: OPENAI_BASE, apiKey: s.openaiApiKey, model: s.model, label: "OpenAI", effort: s.effort };
+    return { baseUrl: OPENAI_BASE, apiKey: s.openaiApiKey, model: s.model, label: "OpenAI", effort: effortFor(cap) };
   }
   if (!s.compatibleBaseUrl) throw new AiError("Set the server address (base URL) in Settings to generate explanations.", 401, "no_key");
   if (!s.model) throw new AiError("Pick a model for your AI server in Settings.", 400, "model");
@@ -158,17 +178,18 @@ function validate<T extends z.ZodType>(schema: T, data: unknown): z.infer<T> {
 export async function callJson<T extends z.ZodType>(
   schema: T,
   jsonSchema: Record<string, unknown>,
-  params: Params,
+  allParams: Params,
   signal?: AbortSignal,
   onProgress?: (chars: number, kind: "thinking" | "writing") => void,
 ): Promise<{ data: z.infer<T>; usage: Usage }> {
+  const { effort: cap, ...params } = allParams;
   if (MOCK) return { data: schema.parse(await mockJson(jsonSchema, params)), usage: toUsage("mock-model", { input_tokens: 3000, output_tokens: 900 } as never) };
   const prov = getSettings().provider;
   if (prov === "openai" || prov === "compatible" || prov === "gemini") {
     try {
       const s = getSettings();
       const req = toPlain(params);
-      const r = prov === "gemini" ? await geminiJson(geminiTarget(s), req, jsonSchema, signal) : await openaiJson(openAiTarget(s), req, jsonSchema, signal);
+      const r = prov === "gemini" ? await geminiJson(geminiTarget(s), req, jsonSchema, signal) : await openaiJson(openAiTarget(s, cap), req, jsonSchema, signal);
       return { data: validate(schema, r.data), usage: r.usage };
     } catch (err) {
       throw friendlyError(err);
@@ -177,7 +198,7 @@ export async function callJson<T extends z.ZodType>(
   if (prov === "claude-code") {
     try {
       const s = getSettings();
-      const r = await runClaude({ model: s.model, effort: s.effort, system: params.system, messages: params.messages, jsonSchema, signal, onProgress });
+      const r = await runClaude({ model: s.model, effort: effortFor(cap), system: params.system, messages: params.messages, jsonSchema, signal, onProgress });
       let parsed = r.structured;
       if (parsed === undefined || parsed === null) {
         try {
@@ -195,7 +216,7 @@ export async function callJson<T extends z.ZodType>(
   }
   const client = getClient();
   const model = getSettings().model;
-  const { extra, betas, effort } = baseParams(model);
+  const { extra, betas, effort } = baseParams(model, cap);
   try {
     const msg = await client.beta.messages.create(
       {
@@ -228,14 +249,15 @@ export async function callJson<T extends z.ZodType>(
 }
 
 /** Streamed plain-text call (chat). Calls onText for every delta. */
-export async function callStream(params: Params, onText: (delta: string) => void, signal?: AbortSignal): Promise<{ text: string; usage: Usage }> {
+export async function callStream(allParams: Params, onText: (delta: string) => void, signal?: AbortSignal): Promise<{ text: string; usage: Usage }> {
+  const { effort: cap, ...params } = allParams;
   if (MOCK) return { text: await mockStream(onText), usage: toUsage("mock-model", { input_tokens: 2000, output_tokens: 300 } as never) };
   const prov = getSettings().provider;
   if (prov === "openai" || prov === "compatible" || prov === "gemini") {
     try {
       const s = getSettings();
       const req = toPlain(params);
-      return prov === "gemini" ? await geminiStream(geminiTarget(s), req, onText, signal) : await openaiStream(openAiTarget(s), req, onText, signal);
+      return prov === "gemini" ? await geminiStream(geminiTarget(s), req, onText, signal) : await openaiStream(openAiTarget(s, cap), req, onText, signal);
     } catch (err) {
       throw friendlyError(err);
     }
@@ -243,7 +265,7 @@ export async function callStream(params: Params, onText: (delta: string) => void
   if (prov === "claude-code") {
     try {
       const s = getSettings();
-      const r = await runClaude({ model: s.model, effort: s.effort, system: params.system, messages: params.messages, onText, signal });
+      const r = await runClaude({ model: s.model, effort: effortFor(cap), system: params.system, messages: params.messages, onText, signal });
       return { text: r.text, usage: r.usage };
     } catch (err) {
       throw friendlyError(err);
@@ -251,7 +273,7 @@ export async function callStream(params: Params, onText: (delta: string) => void
   }
   const client = getClient();
   const model = getSettings().model;
-  const { extra, betas, effort } = baseParams(model);
+  const { extra, betas, effort } = baseParams(model, cap);
   try {
     const stream = client.beta.messages.stream(
       {

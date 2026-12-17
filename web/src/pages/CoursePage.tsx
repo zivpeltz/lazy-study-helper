@@ -27,8 +27,8 @@ import {
 } from "lucide-react";
 import { api, pageImage, type CourseDetail } from "../lib/api";
 import { keys, useJobs } from "../lib/hooks";
-import { ACCEPT, KIND_LABEL, LANGUAGES, ROLE_HINT, ROLE_LABEL, cx, hueStyle, pct, plural } from "../lib/util";
-import { Badge, Button, Dropzone, EmptyState, Field, Input, Menu, MenuItem, Modal, PageImage, ProgressBar, Select, Spinner } from "../components/ui";
+import { ACCEPT, KIND_LABEL, LANGUAGES, ROLE_HINT, ROLE_LABEL, courseByline, cx, hueStyle, pct, plural } from "../lib/util";
+import { Badge, Button, Dropzone, EmptyState, Field, Input, inputCls, Menu, MenuItem, Modal, PageImage, ProgressBar, Select, Spinner } from "../components/ui";
 import type { DocRecord, DocRole, Section, SectionKind } from "../../../shared/types";
 
 const ROLE_ICON: Record<DocRole, typeof Presentation> = {
@@ -192,6 +192,20 @@ function Hero({ data, continueAt, onSettings }: { data: CourseDetail; continueAt
           <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight mt-2 leading-[1.05]" dir="auto">
             {course.name}
           </h1>
+          {(courseByline(course) || course.lecturer) && (
+            <div className="mt-2 text-[15px] text-white/90" dir="auto">
+              {[courseByline(course), course.lecturer].filter(Boolean).join(" · ")}
+            </div>
+          )}
+          {!!course.tags?.length && (
+            <div className="mt-3 flex flex-wrap gap-1.5">
+              {course.tags.map((t) => (
+                <span key={t} className="px-2 py-0.5 rounded-full bg-white/15 text-[12px] font-medium" dir="auto">
+                  {t}
+                </span>
+              ))}
+            </div>
+          )}
           <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1 text-sm text-white/85">
             <span>{plural(course.sections.length, "section")}</span>
             <span>{plural(decks.length, "slide deck")} · {plural(total, "slide")}</span>
@@ -572,18 +586,20 @@ function CourseSettingsModal({ open, onClose, data }: { open: boolean; onClose: 
   const c = data.course;
   const [name, setName] = useState(c.name);
   const [code, setCode] = useState(c.code ?? "");
+  const [details, setDetails] = useState(() => detailsOf(c));
   const [lang, setLang] = useState(c.explanationLanguage);
   const [hue, setHue] = useState(c.hue);
   useEffect(() => {
     if (open) {
       setName(c.name);
       setCode(c.code ?? "");
+      setDetails(detailsOf(c));
       setLang(c.explanationLanguage);
       setHue(c.hue);
     }
   }, [open, c]);
   const save = useMutation({
-    mutationFn: () => api.updateCourse(c.id, { name, code, explanationLanguage: lang, hue }),
+    mutationFn: () => api.updateCourse(c.id, { name, code, ...details, tags: details.tags.split(","), explanationLanguage: lang, hue }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.course(c.id) });
       qc.invalidateQueries({ queryKey: keys.courses });
@@ -610,7 +626,7 @@ function CourseSettingsModal({ open, onClose, data }: { open: boolean; onClose: 
       <div className="space-y-4">
         <Field label="Name"><Input value={name} onChange={(e) => setName(e.target.value)} dir="auto" /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Code"><Input value={code} onChange={(e) => setCode(e.target.value)} /></Field>
+          <Field label="Course number"><Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="CS 201" /></Field>
           <Field label="Explanations in" hint="New explanations use this. Older ones in another language get a Translate button in the reader.">
             <Select
               value={lang}
@@ -627,6 +643,7 @@ function CourseSettingsModal({ open, onClose, data }: { open: boolean; onClose: 
             />
           </Field>
         </div>
+        <CourseDetailsFields value={details} onChange={setDetails} />
         <Field label="Color">
           <div className="flex gap-2">
             {hues.map((h) => (
@@ -637,6 +654,40 @@ function CourseSettingsModal({ open, onClose, data }: { open: boolean; onClose: 
         <ShareCourse courseId={c.id} />
       </div>
     </Modal>
+  );
+}
+
+type Details = { university: string; faculty: string; lecturer: string; term: string; tags: string; description: string };
+
+const detailsOf = (c: CourseDetail["course"]): Details => ({
+  university: c.university ?? "",
+  faculty: c.faculty ?? "",
+  lecturer: c.lecturer ?? "",
+  term: c.term ?? "",
+  tags: (c.tags ?? []).join(", "),
+  description: c.description ?? "",
+});
+
+/** Where and when the course ran: shown on the course and carried in exported course files. */
+function CourseDetailsFields({ value, onChange }: { value: Details; onChange: (d: Details) => void }) {
+  const set = (k: keyof Details) => (e: { target: { value: string } }) => onChange({ ...value, [k]: e.target.value });
+  return (
+    <div className="grid grid-cols-2 gap-3">
+      <Field label="University"><Input value={value.university} onChange={set("university")} placeholder="e.g. Tel Aviv University" dir="auto" /></Field>
+      <Field label="Faculty or department"><Input value={value.faculty} onChange={set("faculty")} placeholder="e.g. Computer Science" dir="auto" /></Field>
+      <Field label="Lecturer"><Input value={value.lecturer} onChange={set("lecturer")} dir="auto" /></Field>
+      <Field label="Term"><Input value={value.term} onChange={set("term")} placeholder="e.g. Fall 2026" dir="auto" /></Field>
+      <div className="col-span-2">
+        <Field label="Tags" hint="Separated by commas, e.g. algorithms, year 2, exam prep.">
+          <Input value={value.tags} onChange={set("tags")} dir="auto" />
+        </Field>
+      </div>
+      <div className="col-span-2">
+        <Field label="Description">
+          <textarea value={value.description} onChange={set("description")} rows={2} dir="auto" className={cx(inputCls, "h-auto py-2 resize-y")} />
+        </Field>
+      </div>
+    </div>
   );
 }
 

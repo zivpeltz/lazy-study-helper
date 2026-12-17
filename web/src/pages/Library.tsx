@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, CloudDownload, FolderOpen, BookOpen, Presentation, Sparkles, MoreHorizontal, Trash2, GraduationCap } from "lucide-react";
 import { api } from "../lib/api";
 import { keys } from "../lib/hooks";
-import { cx, hueStyle, pct, plural, timeAgo, LANGUAGES } from "../lib/util";
+import { courseByline, cx, hueStyle, pct, plural, timeAgo, LANGUAGES } from "../lib/util";
 import { Button, EmptyState, Field, Input, Menu, MenuItem, Modal, ProgressBar, Select, Spinner } from "../components/ui";
 import type { CourseSummary } from "../../../shared/types";
 
@@ -143,6 +143,11 @@ function CourseCard({ course: c, index }: { course: CourseSummary; index: number
         <h3 className="font-display text-xl font-semibold leading-snug line-clamp-2" dir="auto">
           {c.name}
         </h3>
+        {courseByline(c) && (
+          <div className="mt-1 text-[13px] text-ink-2 truncate" dir="auto">
+            {courseByline(c)}
+          </div>
+        )}
         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
           <span>{plural(c.sections.length, "section")}</span>
           <span>{plural(c.slideDecks, "deck")}</span>
@@ -168,15 +173,19 @@ export function NewCourseModal({ open, onClose }: { open: boolean; onClose: () =
   const nav = useNavigate();
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
+  const [university, setUniversity] = useState("");
+  const [term, setTerm] = useState("");
   const [lang, setLang] = useState("auto");
   const [hue, setHue] = useState(HUES[Math.floor(Math.random() * HUES.length)]);
   const create = useMutation({
-    mutationFn: () => api.createCourse({ name, code, hue, explanationLanguage: lang }),
+    mutationFn: () => api.createCourse({ name, code, university, term, hue, explanationLanguage: lang }),
     onSuccess: (c) => {
       qc.invalidateQueries({ queryKey: keys.courses });
       onClose();
       setName("");
       setCode("");
+      setUniversity("");
+      setTerm("");
       nav(`/c/${c.id}?new=1`);
     },
   });
@@ -208,11 +217,17 @@ export function NewCourseModal({ open, onClose }: { open: boolean; onClose: () =
           <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Algorithms 1" dir="auto" />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Code (optional)">
+          <Field label="Course number (optional)">
             <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="CS 201" />
           </Field>
           <Field label="Explanations in">
             <Select value={lang} onChange={setLang} options={LANGUAGES.map((l) => ({ value: l, label: l === "auto" ? "Same as slides" : l }))} />
+          </Field>
+          <Field label="University (optional)">
+            <Input value={university} onChange={(e) => setUniversity(e.target.value)} placeholder="e.g. Tel Aviv University" dir="auto" />
+          </Field>
+          <Field label="Term (optional)">
+            <Input value={term} onChange={(e) => setTerm(e.target.value)} placeholder="e.g. Fall 2026" dir="auto" />
           </Field>
         </div>
         <Field label="Color">

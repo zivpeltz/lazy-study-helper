@@ -22,6 +22,19 @@ export interface Course {
   sections: Section[];
   createdAt: string;
   updatedAt: string;
+  /** Stable id that travels with the course through export and import (the local `id` doesn't),
+   *  so copies of the same course shared between people can be recognized as one. */
+  uid?: string;
+  university?: string;
+  /** Faculty or department, e.g. "Computer Science". */
+  faculty?: string;
+  lecturer?: string;
+  /** When the course ran, e.g. "Fall 2026" or "2026 Semester A". */
+  term?: string;
+  /** Free tags for browsing, lowercase. */
+  tags?: string[];
+  /** Set when this copy was opened from a course file. */
+  importedFrom?: { exportedAt?: string; appVersion?: string; importedAt: string };
   /** The Google Drive folder the course was imported from; "Check Drive" looks there for new files. */
   source?: { type: "drive"; folderId: string; url: string; checkedAt?: string };
 }
@@ -113,6 +126,14 @@ export interface Usage {
   costUsd: number;
 }
 
+/** What made an AI result: the provider, model and effort at the time, and the app version. */
+export interface Provenance {
+  provider: AiProvider;
+  model: string;
+  effort?: Effort;
+  appVersion: string;
+}
+
 export type Importance = "core" | "supporting" | "skippable";
 
 export interface SlideExplanation {
@@ -132,6 +153,10 @@ export interface SlideExplanation {
   usedMaterial: boolean;
   /** Part of a step-by-step sequence of slides (the first slide explains the whole of it). */
   sequence?: SlideSequence;
+  /** What wrote it (missing on stubs and on explanations from before this was recorded). */
+  generatedBy?: Provenance;
+  /** What translated it, when it was translated. */
+  translatedBy?: Provenance;
   /** A skippable slide noted without asking the AI. */
   stub?: boolean;
   /** Added when served (not stored): the course's language and whether this one differs. */
@@ -152,6 +177,7 @@ export interface DeckOverview {
   /** Runs of slides that build one thing step by step: explained once, then step by step. */
   sequences?: SlideSequence[];
   usage: Usage;
+  generatedBy?: Provenance;
   createdAt: string;
 }
 
@@ -271,7 +297,7 @@ export interface GlossaryEntry {
   term: string;
   aliases: string[];
   definition: string;
-  /** Slides where the term was defined, first one first. */
+  /** Slides where the term was defined or used, first one first (at most 12). */
   sources: { docId: string; page: number }[];
   updatedAt: string;
 }

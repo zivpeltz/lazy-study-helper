@@ -154,6 +154,44 @@ export function updateTerm(courseId: string, id: string, patch: { definition?: s
   return e;
 }
 
+/** Whether `text` uses the entry under any of its names. Latin names must match whole words
+ *  ("set" is not in "settings"); others may sit inside a word, since Hebrew glues prefixes
+ *  such as ה/ו/ב onto it. `textKey` is termKey of the text, padded with spaces. */
+function usedIn(e: GlossaryEntry, textKey: string): boolean {
+  return [e.term, ...e.aliases].some((n) => {
+    const k = termKey(n);
+    if (k.length < 3) return false;
+    return /^[a-z0-9]/.test(k) ? textKey.includes(` ${k} `) : textKey.includes(k);
+  });
+}
+
+const padKey = (text: string) => ` ${termKey(text)} `;
+
+/** The names of the entries that `text` uses, formatted like glossaryNames. */
+export function glossaryNamesUsedIn(courseId: string, text: string, limit = 40): string[] {
+  const key = padKey(text);
+  return getGlossary(courseId)
+    .filter((e) => usedIn(e, key))
+    .slice(0, limit)
+    .map((e) => (e.aliases.length ? `${e.term} (${e.aliases.slice(0, 2).join(", ")})` : e.term));
+}
+
+/** Record this slide as a place the known terms in its text show up. Explanations no longer
+ *  redefine known terms, so this is how an entry learns where else it is used. */
+export function noteTermUses(courseId: string, docId: string, page: number, text: string): void {
+  const g = load(courseId);
+  if (!g || !text.trim()) return;
+  const key = padKey(text);
+  let changed = false;
+  for (const e of g.entries) {
+    if (e.sources.length >= MAX_SOURCES || e.sources.some((s) => s.docId === docId && s.page === page)) continue;
+    if (!usedIn(e, key)) continue;
+    e.sources.push({ docId, page });
+    changed = true;
+  }
+  if (changed) writeJson(file(courseId), g);
+}
+
 /** Term names the model should reuse, so the same idea keeps one entry. */
 export function glossaryNames(courseId: string, limit = 150): string[] {
   return getGlossary(courseId)

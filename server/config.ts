@@ -8,6 +8,14 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 export const DATA_DIR = path.resolve(process.env.LSH_DATA_DIR ?? path.join(os.homedir(), ".lazy-study-helper"));
 export const PORT = Number(process.env.LSH_PORT ?? 4317);
 export const WEB_DIST = path.join(ROOT, "web", "dist");
+/** The app's version, recorded on AI results and course exports. */
+export const APP_VERSION: string = (() => {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version ?? "unknown";
+  } catch {
+    return "unknown";
+  }
+})();
 export const PDFJS_DIR = path.join(ROOT, "node_modules", "pdfjs-dist");
 
 fs.mkdirSync(path.join(DATA_DIR, "courses"), { recursive: true });

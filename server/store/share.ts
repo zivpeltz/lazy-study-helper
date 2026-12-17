@@ -4,9 +4,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
-import { paths } from "../config.ts";
-import { newId, getCourse } from "./courses.ts";
-import type { Course, DocRecord } from "../../shared/types.ts";
+import { paths, APP_VERSION } from "../config.ts";
+import { newId, newUid, getCourse, ensureUid } from "./courses.ts";
+import type { Course, DocRecord, SlideExplanation } from "../../shared/types.ts";
 
 const FORMAT = "lazy-study-helper-course";
 
@@ -28,13 +28,111 @@ function walk(dir: string, base = dir, out: string[] = []): string[] {
   return out;
 }
 
-export function exportCourse(courseId: string, opts: { chats?: boolean } = {}): { name: string; data: Uint8Array } {
-  const course = getCourse(courseId);
-  const dir = paths.course(courseId);
-  const files: Record<string, Uint8Array> = {
-    "manifest.json": strToU8(JSON.stringify({ format: FORMAT, version: 1, exportedAt: new Date().toISOString(), course: course.name, chats: Boolean(opts.chats) })),
+/** What's in an export, at a glance: enough to list and search courses without unpacking them. */
+export interface CourseManifest {
+  format: typeof FORMAT;
+  /** 2 added `catalog`; version 1 files have only the course name. */
+  version: 2;
+  exportedAt: string;
+  appVersion: string;
+  chats: boolean;
+  /** The course's name (kept as in version 1). */
+  course: string;
+  catalog: {
+    uid: string;
+    name: string;
+    code?: string;
+    university?: string;
+    faculty?: string;
+    lecturer?: string;
+    term?: string;
+    tags: string[];
+    description?: string;
+    sections: number;
+    decks: number;
+    slides: number;
+    explainedSlides: number;
+    glossaryTerms: number;
+    /** The course's explanation language setting ("auto" = same as the slides). */
+    explanationLanguage: string;
+    /** Each model that wrote explanations, with how many slides it wrote. */
+    models: { provider?: string; model: string; slides: number }[];
+    firstExplainedAt?: string;
+    lastExplainedAt?: string;
   };
+}
+
+function catalogFor(course: Course, files: Record<string, Uint8Array>): CourseManifest["catalog"] {
+  const json = <T>(rel: string): T | null => {
+    const b = files[`course/${rel}`];
+    if (!b) return null;
+    try {
+      return JSON.parse(strFromU8(b)) as T;
+    } catch {
+      return null;
+    }
+  };
+  const docs = Object.keys(files)
+    .filter((f) => /^course\/docs\/[^/]+\/doc\.json$/.test(f))
+    .map((f) => json<DocRecord>(f.slice("course/".length)))
+    .filter((d): d is DocRecord => Boolean(d));
+  const decks = docs.filter((d) => d.role === "slides");
+  const models = new Map<string, { provider?: string; model: string; slides: number }>();
+  let explained = 0;
+  let first: string | undefined;
+  let last: string | undefined;
+  for (const f of Object.keys(files)) {
+    if (!/^course\/ai\/[^/]+\/slide-\d+\.json$/.test(f)) continue;
+    const e = json<SlideExplanation>(f.slice("course/".length));
+    if (!e || e.stub) continue;
+    explained++;
+    const provider = e.generatedBy?.provider;
+    const model = e.generatedBy?.model ?? e.usage?.model ?? "unknown";
+    const key = `${provider ?? ""}|${model}`;
+    const m = models.get(key) ?? { ...(provider ? { provider } : {}), model, slides: 0 };
+    m.slides++;
+    models.set(key, m);
+    if (e.createdAt && (!first || e.createdAt < first)) first = e.createdAt;
+    if (e.createdAt && (!last || e.createdAt > last)) last = e.createdAt;
+  }
+  const glossary = json<{ entries?: unknown[] }>("glossary.json");
+  return {
+    uid: course.uid!,
+    name: course.name,
+    ...(course.code ? { code: course.code } : {}),
+    ...(course.university ? { university: course.university } : {}),
+    ...(course.faculty ? { faculty: course.faculty } : {}),
+    ...(course.lecturer ? { lecturer: course.lecturer } : {}),
+    ...(course.term ? { term: course.term } : {}),
+    tags: course.tags ?? [],
+    ...(course.description ? { description: course.description } : {}),
+    sections: course.sections.length,
+    decks: decks.length,
+    slides: decks.reduce((n, d) => n + (d.pageCount || 0), 0),
+    explainedSlides: explained,
+    glossaryTerms: glossary?.entries?.length ?? 0,
+    explanationLanguage: course.explanationLanguage,
+    models: [...models.values()].sort((a, b) => b.slides - a.slides),
+    ...(first ? { firstExplainedAt: first } : {}),
+    ...(last ? { lastExplainedAt: last } : {}),
+  };
+}
+
+export function exportCourse(courseId: string, opts: { chats?: boolean } = {}): { name: string; data: Uint8Array } {
+  const course = ensureUid(getCourse(courseId));
+  const dir = paths.course(courseId);
+  const files: Record<string, Uint8Array> = {};
   for (const rel of walk(dir)) if (keep(rel, Boolean(opts.chats))) files[`course/${rel}`] = fs.readFileSync(path.join(dir, rel));
+  const manifest: CourseManifest = {
+    format: FORMAT,
+    version: 2,
+    exportedAt: new Date().toISOString(),
+    appVersion: APP_VERSION,
+    chats: Boolean(opts.chats),
+    course: course.name,
+    catalog: catalogFor(course, files),
+  };
+  files["manifest.json"] = strToU8(JSON.stringify(manifest, null, 2));
   // PDFs and images barely compress; text compresses well.
   const data = zipSync(files, { level: 6 });
   const safe = course.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "course";
@@ -66,7 +164,16 @@ export function importCourse(file: string): Course {
   }
   // Re-home the records under the new course id.
   const courseFile = path.join(dir, "course.json");
-  const course: Course = { ...JSON.parse(fs.readFileSync(courseFile, "utf8")), id, updatedAt: new Date().toISOString() };
+  const stored: Course = JSON.parse(fs.readFileSync(courseFile, "utf8"));
+  const now = new Date().toISOString();
+  const course: Course = {
+    ...stored,
+    id,
+    // The same course keeps its global id across people; files from before it existed get one now.
+    uid: stored.uid || newUid(),
+    importedFrom: { ...(manifest.exportedAt ? { exportedAt: manifest.exportedAt } : {}), ...(manifest.appVersion ? { appVersion: manifest.appVersion } : {}), importedAt: now },
+    updatedAt: now,
+  };
   fs.writeFileSync(courseFile, JSON.stringify(course, null, 2));
   const docsDir = path.join(dir, "docs");
   if (fs.existsSync(docsDir)) {

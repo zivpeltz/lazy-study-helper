@@ -25,7 +25,7 @@ export const slideJsonSchema = obj({
     obj({
       n: int("1-based pointer number, matching [[pN]] in the explanation."),
       label: str("2-5 word label."),
-      note: str("One or two sentences about what to notice in this region."),
+      note: str("One short sentence: what to notice here."),
       block_ids: arr(str(), "Ids of the text blocks this pointer covers (e.g. b3). Empty when pointing at a figure."),
       box: arr(int(), "Pixel box [x1, y1, x2, y2] on the slide image. Required when block_ids is empty, otherwise may be empty."),
     }),
@@ -38,9 +38,32 @@ export const slideJsonSchema = obj({
       note: str("What this passage adds to the slide."),
     }),
   ),
-  key_terms: arr(obj({ term: str(), definition: str() })),
-  check_yourself: obj({ question: str("Empty if the slide is skippable."), answer: str() }),
+  key_terms: arr(obj({ term: str(), definition: str() }), "Only terms NOT already in the course glossary. Often empty."),
+  check_yourself: obj({ question: str("Only for core slides; empty otherwise."), answer: str("Empty when the question is empty.") }),
 });
+
+/** The first slide of a step-by-step sequence also writes short notes for the later steps,
+ *  so they need no call of their own. */
+const stepJsonSchema = obj({
+  page: int("Slide number of this step."),
+  slide_title: str("Short title for this step."),
+  tldr: str("One short sentence: what this step adds."),
+  note: str("Markdown, 2-4 sentences: only what this slide adds or changes. Use [[p1]], [[p2]] for its pointers."),
+  pointers: arr(
+    obj({
+      n: int("1-based, matching [[pN]] in the note."),
+      label: str("2-5 word label."),
+      block_ids: arr(str(), "Ids of this step slide's own text blocks (from its <slide> listing)."),
+    }),
+    "1-3 pointers to what changed on this slide.",
+  ),
+});
+
+export const sequenceHeadJsonSchema = (() => {
+  const base = slideJsonSchema as { properties: Record<string, JS>; required: string[] } & JS;
+  const properties = { ...base.properties, steps: arr(stepJsonSchema, "One entry per later slide of the sequence listed in <sequence_slides> with text blocks, in order.") };
+  return { ...base, properties, required: Object.keys(properties) };
+})();
 
 export const slideSchema = z.object({
   slide_title: z.string(),
@@ -61,6 +84,20 @@ export const slideSchema = z.object({
   citations: z.array(z.object({ n: z.number(), excerpt_id: z.string(), quote: z.string(), note: z.string() })).default([]),
   key_terms: z.array(z.object({ term: z.string(), definition: z.string() })).default([]),
   check_yourself: z.object({ question: z.string(), answer: z.string() }).nullable().default(null),
+});
+
+export const sequenceHeadSchema = slideSchema.extend({
+  steps: z
+    .array(
+      z.object({
+        page: z.number(),
+        slide_title: z.string(),
+        tldr: z.string(),
+        note: z.string(),
+        pointers: z.array(z.object({ n: z.number(), label: z.string(), block_ids: z.array(z.string()).default([]) })).default([]),
+      }),
+    )
+    .default([]),
 });
 
 // ---------- lecture overview ----------

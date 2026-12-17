@@ -89,7 +89,20 @@ coursesRouter.post(
   "/",
   h((req, res) => {
     const b = req.body ?? {};
-    res.json(createCourse({ name: String(b.name ?? ""), code: b.code, description: b.description, hue: b.hue, explanationLanguage: b.explanationLanguage }));
+    res.json(
+      createCourse({
+        name: String(b.name ?? ""),
+        code: b.code,
+        description: b.description,
+        university: b.university,
+        faculty: b.faculty,
+        lecturer: b.lecturer,
+        term: b.term,
+        tags: b.tags,
+        hue: b.hue,
+        explanationLanguage: b.explanationLanguage,
+      }),
+    );
   }),
 );
 
@@ -385,7 +398,7 @@ coursesRouter.post(
         let finished = 0;
         let failures = 0;
         let fatal: Error | null = null;
-        await pool(todo, 3, j.signal, async (page) => {
+        const explainOne = async (page: number) => {
           if (fatal) return;
           try {
             const e = await explainSlide(courseId, docId, page, { signal: j.signal });
@@ -397,7 +410,11 @@ coursesRouter.post(
           }
           finished++;
           j.update({ done: finished, message: `Explained ${finished} of ${todo.length}${failures ? ` (${failures} failed)` : ""}` });
-        });
+        };
+        // One real slide first, alone: it writes the prompt cache that the parallel calls then read.
+        const warm = todo.find((p) => !ov.skippable?.includes(p));
+        if (warm !== undefined) await explainOne(warm);
+        await pool(todo.filter((p) => p !== warm), 3, j.signal, explainOne);
         if (fatal) throw fatal;
         j.update({ message: failures ? `Done, ${failures} slide(s) failed: open them to retry` : "All slides explained" });
       },

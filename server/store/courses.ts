@@ -41,12 +41,57 @@ export function saveCourse(course: Course): Course {
   return course;
 }
 
+/** A global id: long enough that courses made on different computers never collide. */
+export const newUid = () => nanoid(21);
+
+// ---------- course details (university, lecturer, tags…) ----------
+
+const DETAIL_FIELDS = ["code", "description", "university", "faculty", "lecturer", "term"] as const;
+type DetailField = (typeof DETAIL_FIELDS)[number];
+
+/** A short text field from the client: trimmed, length-capped, empty = unset. */
+function cleanText(v: unknown, max: number, multiline = false): string | undefined {
+  if (typeof v !== "string") return undefined;
+  const t = (multiline ? v.replace(/[ \t]+/g, " ") : v.replace(/\s+/g, " ")).trim().slice(0, max);
+  return t || undefined;
+}
+
+/** Tags from a list or a comma-separated string: lowercase, unique, at most 12. */
+export function cleanTags(v: unknown): string[] {
+  const raw = Array.isArray(v) ? v : typeof v === "string" ? v.split(/[,،\n]/) : [];
+  const out: string[] = [];
+  for (const t of raw) {
+    const tag = typeof t === "string" ? t.replace(/\s+/g, " ").trim().toLowerCase().replace(/^#/, "").slice(0, 30) : "";
+    if (tag && !out.includes(tag)) out.push(tag);
+  }
+  return out.slice(0, 12);
+}
+
+function cleanDetails(input: Partial<Record<DetailField, unknown>>, only?: Set<string>): Partial<Course> {
+  const out: Partial<Course> = {};
+  for (const k of DETAIL_FIELDS) {
+    if (only && !only.has(k)) continue;
+    (out as Record<string, unknown>)[k] = k === "description" ? cleanText(input[k], 2000, true) : cleanText(input[k], 120);
+  }
+  return out;
+}
+
+/** Give an older course its global id (saved, so it stays the same from now on). */
+export function ensureUid(course: Course): Course {
+  if (course.uid) return course;
+  course.uid = newUid();
+  writeJson(paths.courseFile(course.id), course);
+  return course;
+}
+
 export function createCourse(input: Partial<Course> & { name: string }): Course {
+  const tags = cleanTags(input.tags);
   const course: Course = {
     id: newId(),
+    uid: newUid(),
     name: input.name.trim() || "Untitled course",
-    code: input.code?.trim() || undefined,
-    description: input.description?.trim() || undefined,
+    ...cleanDetails(input),
+    ...(tags.length ? { tags } : {}),
     hue: typeof input.hue === "number" ? input.hue : Math.floor(Math.random() * 360),
     explanationLanguage: input.explanationLanguage || "auto",
     sections: [],
@@ -59,8 +104,17 @@ export function createCourse(input: Partial<Course> & { name: string }): Course 
 
 export function updateCourse(courseId: string, patch: Partial<Course>): Course {
   const c = getCourse(courseId);
-  for (const k of ["name", "code", "description", "hue", "explanationLanguage"] as const) {
-    if (patch[k] !== undefined) (c as unknown as Record<string, unknown>)[k] = patch[k];
+  if (typeof patch.name === "string") c.name = patch.name.trim() || c.name;
+  if (typeof patch.hue === "number") c.hue = patch.hue;
+  if (typeof patch.explanationLanguage === "string") c.explanationLanguage = patch.explanationLanguage;
+  // Details: a field sent empty is cleared; a field not sent is kept.
+  const sent = new Set(DETAIL_FIELDS.filter((k) => patch[k] !== undefined));
+  Object.assign(c, cleanDetails(patch, sent));
+  for (const k of sent) if ((c as unknown as Record<string, unknown>)[k] === undefined) delete (c as unknown as Record<string, unknown>)[k];
+  if (patch.tags !== undefined) {
+    const tags = cleanTags(patch.tags);
+    if (tags.length) c.tags = tags;
+    else delete c.tags;
   }
   if (Array.isArray(patch.sections)) {
     // Reorder / rename only: keep ids we know.

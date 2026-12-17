@@ -5,7 +5,7 @@ import { Link } from "react-router-dom";
 import { Sparkles, RefreshCw, BookOpen, Eye, EyeOff, KeyRound, Lightbulb, AlertCircle, Coffee, Target, Quote, HelpCircle, Languages, ListOrdered, ChevronDown } from "lucide-react";
 import { Markdown } from "../Markdown";
 import { Badge, Button } from "../ui";
-import { cx, money, textDir } from "../../lib/util";
+import { cx, money, provenanceLabel, textDir } from "../../lib/util";
 import { keys } from "../../lib/hooks";
 import type { SlideExplanation, SlideSequence } from "../../../../shared/types";
 import type { MaterialTarget } from "./MaterialViewer";
@@ -217,8 +217,18 @@ export function ExplainPanel(p: Props) {
         {e.checkYourself && <CheckYourself q={e.checkYourself} key={e.page} />}
 
         <div className="flex items-center justify-between pt-2 pb-1 border-t border-line">
-          <span className="text-[11.5px] text-muted" title={`${e.usage.inputTokens + e.usage.cacheReadTokens + e.usage.cacheWriteTokens} in · ${e.usage.outputTokens} out`}>
-            {e.usage.model}{e.usage.costUsd ? ` · ${money(e.usage.costUsd)}` : ""}
+          <span
+            className="text-[11.5px] text-muted"
+            title={[
+              e.generatedBy ? `Written by ${e.generatedBy.model} (${provenanceLabel(e.generatedBy)})` : "",
+              e.translatedBy ? `Translated by ${e.translatedBy.model} (${provenanceLabel(e.translatedBy)})` : "",
+              `${e.usage.inputTokens + e.usage.cacheReadTokens + e.usage.cacheWriteTokens} in · ${e.usage.outputTokens} out`,
+            ]
+              .filter(Boolean)
+              .join("\n")}
+          >
+            {e.generatedBy?.model ?? e.usage.model} · {new Date(e.createdAt).toLocaleDateString()}
+            {e.usage.costUsd ? ` · ${money(e.usage.costUsd)}` : ""}
           </span>
           <Button size="sm" variant="ghost" loading={p.generating} icon={<RefreshCw className="size-3.5" />} onClick={() => p.onGenerate(true)}>
             Regenerate

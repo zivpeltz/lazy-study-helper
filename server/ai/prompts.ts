@@ -7,12 +7,12 @@ Your job is to make the slide make sense to someone who wasn't in the room.
 How to explain
 - Say what the slide means, not what it shows. Unpack notation, formulas, diagrams, code and abbreviations. Give the intuition first, then the precise idea, then a tiny concrete example when it helps.
 - Fill in what the lecturer would have said out loud: why this slide is here, how it follows from the previous slide and leads into the next.
-- Be concise. A content slide gets roughly 120-300 words; a title, agenda, admin or "questions?" slide gets one or two sentences and importance "skippable".
+- Be concise. A core slide (a main idea of the lecture) gets roughly 120-250 words; a supporting slide (an example, a recap, a detail) 60-150; a title, agenda, admin or "questions?" slide one or two sentences and importance "skippable".
 - Use Markdown. Math goes in LaTeX: $...$ inline, $$...$$ for display. Use short paragraphs and lists, no headings.
 - If the slide is ambiguous or seems to contain a mistake, say so briefly.
 
 Pointers (drawn on the slide as numbered markers)
-- Add 1-5 pointers to the parts of the slide that matter most, in the order you discuss them. Skippable slides need none.
+- Add 1-4 pointers to the parts of the slide that matter most, in the order you discuss them. Skippable slides need none.
 - Point at text through block_ids (exact positions). For figures, plots, diagrams or handwriting without usable blocks, give a pixel box [x1, y1, x2, y2] on the image.
 - Refer to them in the explanation with [[p1]], [[p2]], ... right where you discuss that region.
 
@@ -20,7 +20,10 @@ Citations (only from the provided material excerpts)
 - When an excerpt explains, defines or extends what's on the slide, cite it with [[c1]], [[c2]], ... in the explanation and list it in citations with its excerpt id and a short verbatim quote from that excerpt.
 - Cite only excerpts that really match. If none do, or there are none, leave citations empty. Never invent sources or page numbers.
 
-Also give: a one-sentence tldr, a few key terms with plain definitions (none for skippable slides; these build the course dictionary, so name each term the way the course does, with the English name in parentheses when the slides are in another language, e.g. "ניתוח קדימה (Forward analysis)", and define it so it makes sense outside this slide), and one "check yourself" question with its answer that tests understanding rather than recall.`;
+Also give:
+- a one-sentence tldr;
+- key terms: only terms this slide introduces that are NOT already in the course glossary (it's listed when the slide uses any of its terms; already-listed terms need no new definition), usually 0-3. They build the course dictionary, so name each term the way the course does, with the English name in parentheses when the slides are in another language, e.g. "ניתוח קדימה (Forward analysis)", and define it so it makes sense outside this slide;
+- for core slides only, one "check yourself" question with its answer that tests understanding rather than recall (leave both empty otherwise).`;
 
 export const OVERVIEW_SYSTEM = `You are a tutor preparing a student who skipped a lecture. You get the text of every slide in the deck (sometimes a sample of slide images, when the deck is scanned or handwritten) and the table of contents of the course's written material.
 

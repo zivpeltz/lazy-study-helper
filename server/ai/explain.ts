@@ -5,13 +5,13 @@ import { paths } from "../config.ts";
 import { readJson, writeJson, exists } from "../store/fsutil.ts";
 import { getCourse, getDoc, getPages, getOutline, getChunks, listDocs } from "../store/courses.ts";
 import { getSettings } from "../store/settings.ts";
-import { addTerms, glossaryNames } from "../store/glossary.ts";
+import { addTerms, glossaryNamesUsedIn, noteTermUses } from "../store/glossary.ts";
 import { expectedLanguage } from "./language.ts";
 import { ensurePageImage } from "../ingest/process.ts";
 import { claudeImageSize } from "../ingest/pdf.ts";
 import { retrieve, materialDocs, materialToc } from "../retrieval/retrieve.ts";
-import { callJson, callStream, visionLimits, AiError, addUsage } from "./client.ts";
-import { slideSchema, slideJsonSchema, overviewSchema, overviewJsonSchema, translateSchema, translateJsonSchema } from "./schemas.ts";
+import { callJson, callStream, visionLimits, AiError, addUsage, provenance } from "./client.ts";
+import { slideSchema, slideJsonSchema, sequenceHeadSchema, sequenceHeadJsonSchema, overviewSchema, overviewJsonSchema, translateSchema, translateJsonSchema } from "./schemas.ts";
 import { SLIDE_SYSTEM, OVERVIEW_SYSTEM, CHAT_SYSTEM, TRANSLATE_SYSTEM } from "./prompts.ts";
 import type { Box, ChatMessage, Citation, DeckOverview, DocRecord, PageInfo, Pointer, SlideExplanation, Usage } from "../../shared/types.ts";
 
@@ -83,10 +83,13 @@ function language(courseId: string): string {
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s);
 
-/** Size to render a page at so Claude processes it without resizing (coordinates map 1:1). */
-async function aiImage(courseId: string, docId: string, page: PageInfo): Promise<{ data: string; w: number; h: number }> {
+/** Size to render a page at so Claude processes it without resizing (coordinates map 1:1).
+ *  `budget` caps the image's token cost below the model's limit. */
+async function aiImage(courseId: string, docId: string, page: PageInfo, budget?: number): Promise<{ data: string; w: number; h: number }> {
   const s = getSettings();
-  const { maxEdge, maxTokens } = visionLimits(s.model, s.imageDetail);
+  const limits = visionLimits(s.model, s.imageDetail);
+  const maxEdge = limits.maxEdge;
+  const maxTokens = budget ? Math.min(budget, limits.maxTokens) : limits.maxTokens;
   const aspect = page.width / page.height || 16 / 9;
   let [w] = claudeImageSize(4000, Math.round(4000 / aspect), maxEdge, maxTokens);
   const heightFor = (width: number) => Math.round(width / aspect);
@@ -173,6 +176,7 @@ export function generateOverview(courseId: string, docId: string, opts: { force?
         .filter((q, i, all) => i === 0 || q.first > all[i - 1].last), // no overlaps
       usage,
       createdAt: new Date().toISOString(),
+      generatedBy: provenance(usage.model),
     };
     // Per-part search terms, used to bridge languages during retrieval.
     writeJson(path.join(files(courseId, docId).dir, "search-terms.json"), data.outline.map((o) => ({ page: o.page, terms: o.search_terms })));
@@ -208,6 +212,45 @@ export function listExplained(courseId: string, docId: string): { page: number; 
       return { page: Number(m[1]), importance: e?.importance ?? "supporting", title: e?.slideTitle ?? "" };
     })
     .sort((a, b) => a.page - b.page);
+}
+
+/** Image token budgets. A slide with a text layer is also sent as text with exact block
+ *  positions, so a smaller picture is enough for layout and figures; scans keep full size. */
+const IMAGE_BUDGET_TEXT = 1000;
+const IMAGE_BUDGET_STEP = 700;
+
+/** Only the glossary terms this slide (or its neighbours) actually uses: the whole list grows all semester. */
+const relevantGlossary = (courseId: string, haystack: string): string[] => glossaryNamesUsedIn(courseId, haystack, 40);
+
+const POINTER_PAD = 0.006;
+const padBox = (b: Box): Box => ({
+  x: Math.max(0, b.x - POINTER_PAD),
+  y: Math.max(0, b.y - POINTER_PAD),
+  w: Math.min(1 - Math.max(0, b.x - POINTER_PAD), b.w + POINTER_PAD * 2),
+  h: Math.min(1 - Math.max(0, b.y - POINTER_PAD), b.h + POINTER_PAD * 2),
+});
+
+/** Pointers: prefer exact text-block geometry, fall back to the model's pixel box. */
+function toPointers(
+  info: PageInfo,
+  raw: { n: number; label: string; note?: string; block_ids: string[]; box?: number[] }[],
+  img: { w: number; h: number } | null,
+): Pointer[] {
+  const blockById = new Map(info.blocks.map((b) => [b.id, b]));
+  return raw
+    .map((p) => {
+      let boxes: Box[] = p.block_ids.map((id) => blockById.get(id)).filter((b): b is NonNullable<typeof b> => Boolean(b));
+      if (!boxes.length && img && p.box?.length === 4) {
+        const [x1, y1, x2, y2] = p.box;
+        const cx = (v: number, m: number) => Math.min(1, Math.max(0, v / m));
+        const b = { x: cx(Math.min(x1, x2), img.w), y: cx(Math.min(y1, y2), img.h), w: 0, h: 0 };
+        b.w = cx(Math.max(x1, x2), img.w) - b.x;
+        b.h = cx(Math.max(y1, y2), img.h) - b.y;
+        if (b.w > 0.005 && b.h > 0.005) boxes = [b];
+      }
+      return { n: p.n, label: p.label, note: p.note ?? "", boxes: boxes.map((b) => padBox({ x: b.x, y: b.y, w: b.w, h: b.h })) };
+    })
+    .filter((p) => p.boxes.length > 0);
 }
 
 function deckContext(courseId: string, doc: DocRecord, overview: DeckOverview, pageCount: number): string {
@@ -257,7 +300,8 @@ async function explainSlideInner(
     if (!fs.existsSync(files(courseId, docId).overview)) prog.phase = "overview";
     const overview = await generateOverview(courseId, docId, { signal: opts.signal });
     prog.phase = "reading";
-    let usage: Usage = { ...overview.usage, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
+    const zeroUsage: Usage = { ...overview.usage, inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, costUsd: 0 };
+    let usage: Usage = zeroUsage;
 
     const seq = overview.sequences?.find((q) => page >= q.first && page <= q.last);
     const isStep = Boolean(seq && page > seq.first);
@@ -288,8 +332,13 @@ async function explainSlideInner(
 
     // A later step of a sequence builds on the sequence's first slide, which explains the whole run.
     const head = seq && isStep ? await explainSlide(courseId, docId, seq.first, { signal: opts.signal }) : null;
+    // The sequence's first slide usually writes the step notes too: nothing left to ask.
+    if (head && !opts.force) {
+      const ready = getExplanation(courseId, docId, page);
+      if (ready) return ready;
+    }
 
-    const img = await aiImage(courseId, docId, info);
+    const img = await aiImage(courseId, docId, info, info.blocks.length ? (isStep ? IMAGE_BUDGET_STEP : IMAGE_BUDGET_TEXT) : undefined);
     const px = (b: { x: number; y: number; w: number; h: number }) =>
       `(${Math.round(b.x * img.w)},${Math.round(b.y * img.h)})-(${Math.round((b.x + b.w) * img.w)},${Math.round((b.y + b.h) * img.h)})`;
 
@@ -299,18 +348,24 @@ async function explainSlideInner(
     const query = `${info.text}\n${terms.join(" ")}`;
     // Steps of a sequence skip the material: the sequence's explanation already drew on it.
     const hits = materialDocs(courseId).length && !isStep
-      ? retrieve(courseId, query, { sectionId: doc.sectionId, ranges: overview.relevantMaterial, k: 5 })
+      ? retrieve(courseId, query, { sectionId: doc.sectionId, ranges: overview.relevantMaterial, k: 3 })
       : [];
     const excerpts = hits.map((h, i) => ({ id: `E${i + 1}`, ...h }));
 
     const neighbor = (n: number) => (pages[n - 1] ? clip(pages[n - 1].text, 600) || "(image only)" : null);
     const prev = neighbor(page - 1);
     const next = isStep ? null : neighbor(page + 1);
+    // Later steps are listed with their text-block ids, so this call can write their notes too.
+    const stepSlide = (n: number) => {
+      const p = pages[n - 1];
+      if (!p) return "";
+      if (!p.blocks.length) return `<slide n="${n}" image_only="true">\n${clip(p.text, 500) || "(image only)"}\n</slide>`;
+      return `<slide n="${n}">\n${clip(p.blocks.map((b) => `${b.id}: ${clip(b.text, 200)}`).join("\n"), 1200)}\n</slide>`;
+    };
+    const isHead = Boolean(seq && !isStep);
     const sequenceSlides =
-      seq && !isStep
-        ? `<sequence_slides>\n${Array.from({ length: seq.last - seq.first }, (_, i) => seq.first + 1 + i)
-            .map((n) => `<slide n="${n}">\n${clip(pages[n - 1]?.text ?? "", 700) || "(image only)"}\n</slide>`)
-            .join("\n")}\n</sequence_slides>`
+      seq && isHead
+        ? `<sequence_slides>\n${Array.from({ length: seq.last - seq.first }, (_, i) => stepSlide(seq.first + 1 + i)).join("\n")}\n</sequence_slides>`
         : "";
 
     const slideText = [
@@ -325,31 +380,33 @@ async function explainSlideInner(
         ? `<material_excerpts>\n${excerpts
             .map(
               (e) =>
-                `<excerpt id="${e.id}" source="${e.doc.title}" pages="${e.chunk.page === e.chunk.pageEnd ? e.chunk.page : `${e.chunk.page}-${e.chunk.pageEnd}`}"${e.chunk.heading ? ` heading="${e.chunk.heading}"` : ""}>\n${clip(e.chunk.text, 2200)}\n</excerpt>`,
+                `<excerpt id="${e.id}" source="${e.doc.title}" pages="${e.chunk.page === e.chunk.pageEnd ? e.chunk.page : `${e.chunk.page}-${e.chunk.pageEnd}`}"${e.chunk.heading ? ` heading="${e.chunk.heading}"` : ""}>\n${clip(e.chunk.text, 1500)}\n</excerpt>`,
             )
             .join("\n")}\n</material_excerpts>`
         : `<material_excerpts>No written material matched this slide. Do not cite anything.</material_excerpts>`,
       (() => {
-        const names = glossaryNames(courseId);
+        const names = relevantGlossary(courseId, [info.text, prev ?? "", next ?? "", sequenceSlides].join("\n"));
         return names.length
-          ? `<course_glossary>\nTerms already in the course dictionary. If the slide uses one of these ideas, write it with this exact name (in the explanation and in key_terms), so it links to its entry:\n${names.join("; ")}\n</course_glossary>`
+          ? `<course_glossary>\nTerms already in the course dictionary that this slide may use. Write them with this exact name in the explanation, so they link to their entry; don't repeat them in key_terms:\n${names.join("; ")}\n</course_glossary>`
           : "";
       })(),
       "",
       seq && !isStep
-        ? `Slide ${page} starts a sequence (slides ${seq.first}-${seq.last}): "${seq.title}". Explain the whole sequence here: what it builds and how it unfolds step by step, referring to the later slides by number (their text is above). The later slides will each get only a short note, so this is where the full explanation goes. Pointers and text blocks refer to this slide only.`
+        ? `Slide ${page} starts a sequence (slides ${seq.first}-${seq.last}): "${seq.title}". Explain the whole sequence here: what it builds and how it unfolds step by step, referring to the later slides by number (their text is above). The later slides will each get only a short note, so this is where the full explanation goes. Pointers and text blocks refer to this slide only.\nAlso fill steps: one entry for each later slide in <sequence_slides> that is not image_only, in order. The student reads each step's note on that slide right after this explanation, so don't repeat it: say only what that slide adds or changes, with pointers to its own block ids.`
         : isStep && seq
-          ? `Slide ${page} is step ${page - seq.first + 1} of ${seq.last - seq.first + 1} in the sequence explained above, which the student has already read. Explain only what this slide adds or changes, in 2-5 sentences, with pointers to where it shows. One short tldr sentence. No key terms unless the slide brings in a new one; check_yourself may be empty.`
+          ? `Slide ${page} is step ${page - seq.first + 1} of ${seq.last - seq.first + 1} in the sequence explained above, which the student has already read. Explain only what this slide adds or changes, in 2-4 sentences, with 1-3 pointers to where it shows. One short tldr sentence. No key terms unless the slide brings in a new one; leave check_yourself empty.`
           : `Explain slide ${page}.`,
     ]
       .filter(Boolean)
       .join("\n");
 
     const { data, usage: u } = await callJson(
-      slideSchema,
-      slideJsonSchema,
+      isHead ? sequenceHeadSchema : slideSchema,
+      isHead ? sequenceHeadJsonSchema : slideJsonSchema,
       {
         system: SLIDE_SYSTEM,
+        // A step only says what changed: no need for deep reasoning.
+        ...(isStep ? { effort: "low" as const } : {}),
         messages: [
           {
             role: "user",
@@ -370,29 +427,7 @@ async function explainSlideInner(
     );
     usage = addUsage(usage, u);
 
-    // Pointers: prefer exact text-block geometry, fall back to the model's pixel box.
-    const blockById = new Map(info.blocks.map((b) => [b.id, b]));
-    const pad = 0.006;
-    const padBox = (b: Box): Box => ({
-      x: Math.max(0, b.x - pad),
-      y: Math.max(0, b.y - pad),
-      w: Math.min(1 - Math.max(0, b.x - pad), b.w + pad * 2),
-      h: Math.min(1 - Math.max(0, b.y - pad), b.h + pad * 2),
-    });
-    const pointers: Pointer[] = data.pointers
-      .map((p) => {
-        let boxes: Box[] = p.block_ids.map((id) => blockById.get(id)).filter((b): b is NonNullable<typeof b> => Boolean(b));
-        if (!boxes.length && p.box.length === 4) {
-          const [x1, y1, x2, y2] = p.box;
-          const cx = (v: number, m: number) => Math.min(1, Math.max(0, v / m));
-          const b = { x: cx(Math.min(x1, x2), img.w), y: cx(Math.min(y1, y2), img.h), w: 0, h: 0 };
-          b.w = cx(Math.max(x1, x2), img.w) - b.x;
-          b.h = cx(Math.max(y1, y2), img.h) - b.y;
-          if (b.w > 0.005 && b.h > 0.005) boxes = [b];
-        }
-        return { n: p.n, label: p.label, note: p.note, boxes: boxes.map((b) => padBox({ x: b.x, y: b.y, w: b.w, h: b.h })) };
-      })
-      .filter((p) => p.boxes.length > 0);
+    const pointers = toPointers(info, data.pointers, img);
 
     const byExcerpt = new Map(excerpts.map((e) => [e.id, e]));
     const citations: Citation[] = data.citations
@@ -426,12 +461,48 @@ async function explainSlideInner(
       createdAt: new Date().toISOString(),
       usedMaterial: excerpts.length > 0,
       ...(seq ? { sequence: seq } : {}),
+      generatedBy: provenance(u.model, isStep ? "low" : undefined),
     };
     writeJson(files(courseId, docId).slide(page), result);
     try {
       addTerms(courseId, docId, page, result.keyTerms);
+      noteTermUses(courseId, docId, page, info.text);
     } catch {
       /* the dictionary is a bonus; never fail an explanation over it */
+    }
+
+    // The sequence's later steps, written in the same call: save them so they need no call of their own.
+    if (seq && isHead) {
+      const steps = sequenceHeadSchema.shape.steps.parse((data as { steps?: unknown }).steps ?? []);
+      for (const step of steps) {
+        const n = step.page;
+        const stepInfo = pages[n - 1];
+        if (n <= seq.first || n > seq.last || !stepInfo?.blocks.length) continue;
+        if (!opts.force && getExplanation(courseId, docId, n)) continue;
+        const stepResult: SlideExplanation = {
+          docId,
+          page: n,
+          slideTitle: step.slide_title,
+          tldr: step.tldr,
+          explanation: step.note,
+          importance: "supporting",
+          pointers: toPointers(stepInfo, step.pointers, null),
+          citations: [],
+          keyTerms: [],
+          checkYourself: null,
+          usage: zeroUsage, // paid for by the sequence's first slide
+          createdAt: result.createdAt,
+          usedMaterial: false,
+          sequence: seq,
+          generatedBy: result.generatedBy,
+        };
+        writeJson(files(courseId, docId).slide(n), stepResult);
+        try {
+          noteTermUses(courseId, docId, n, stepInfo.text);
+        } catch {
+          /* the dictionary is a bonus */
+        }
+      }
     }
     return result;
   }
@@ -459,6 +530,7 @@ export function translateExplanation(courseId: string, docId: string, page: numb
     const { data, usage } = await callJson(translateSchema, translateJsonSchema, {
       system: TRANSLATE_SYSTEM,
       max_tokens: 16000,
+      effort: "low", // a faithful translation needs no deep reasoning
       messages: [{ role: "user", content: `Translate into ${target}:\n\n${JSON.stringify(source, null, 2)}` }],
     });
 
@@ -477,6 +549,7 @@ export function translateExplanation(courseId: string, docId: string, page: numb
       keyTerms: data.key_terms.length ? data.key_terms : exp.keyTerms,
       checkYourself: exp.checkYourself && data.check_question ? { question: data.check_question, answer: data.check_answer } : exp.checkYourself,
       usage: addUsage(exp.usage, usage),
+      translatedBy: provenance(usage.model, "low"),
     };
     writeJson(f.slide(page), result);
     try {
@@ -550,8 +623,10 @@ export async function chatAboutSlide(
 
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
   chat.messages.forEach((m, i) => {
-    if (i === 0) messages.push({ role: "user", content: [...context, { type: "text", text: m.content }] });
-    else messages.push({ role: m.role, content: m.content });
+    // The saved history doesn't change between turns: cache it up to its last message.
+    const last = i === chat.messages.length - 1;
+    if (i === 0) messages.push({ role: "user", content: [...context, { type: "text", text: m.content, ...(last ? { cache_control: { type: "ephemeral" as const } } : {}) }] });
+    else messages.push({ role: m.role, content: last ? [{ type: "text", text: m.content, cache_control: { type: "ephemeral" } }] : m.content });
   });
   const material = hits.length
     ? `\n\n<material_excerpts>\n${hits
