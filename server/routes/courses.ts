@@ -123,7 +123,11 @@ coursesRouter.get(
 coursesRouter.get(
   "/:courseId/export",
   h((req, res) => {
-    const { name, data } = exportCourse(param(req, "courseId"), { chats: req.query.chats === "1" });
+    const { name, data } = exportCourse(param(req, "courseId"), {
+      chats: req.query.chats === "1",
+      notes: req.query.notes === "1",
+      explanationsOnly: req.query.explanations === "1",
+    });
     res.setHeader("Content-Type", "application/zip");
     res.setHeader("Content-Disposition", `attachment; filename="course.lshcourse"; filename*=UTF-8''${encodeURIComponent(name)}`);
     res.send(Buffer.from(data));

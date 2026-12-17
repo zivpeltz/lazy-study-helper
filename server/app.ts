@@ -5,6 +5,8 @@ import path from "node:path";
 import type { AddressInfo } from "node:net";
 import { WEB_DIST } from "./config.ts";
 import { settingsRouter } from "./routes/settings.ts";
+import { updateRouter } from "./routes/update.ts";
+import { studyRouter } from "./routes/study.ts";
 import { coursesRouter } from "./routes/courses.ts";
 import { jobsRouter } from "./routes/jobs.ts";
 import { driveRouter } from "./routes/drive.ts";
@@ -15,9 +17,11 @@ export function createApp() {
   app.use(express.json({ limit: "20mb" }));
 
   app.use("/api/settings", settingsRouter);
+  app.use("/api/courses/:courseId", studyRouter);
   app.use("/api/courses", coursesRouter);
   app.use("/api/jobs", jobsRouter);
   app.use("/api/drive", driveRouter);
+  app.use("/api/update", updateRouter);
   app.get("/api/health", (_req, res) => res.json({ ok: true }));
   app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
 

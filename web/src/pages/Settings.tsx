@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, CheckCircle2, AlertCircle, Cpu, Gauge, Image as ImageIcon, Languages, FolderOpen, CloudDownload, ExternalLink, Zap, FileCog, Sparkles, Terminal, RefreshCw, Server } from "lucide-react";
+import { KeyRound, CheckCircle2, AlertCircle, Cpu, Gauge, Image as ImageIcon, Languages, FolderOpen, CloudDownload, ExternalLink, Zap, FileCog, Sparkles, Terminal, RefreshCw, Server, ArrowUpCircle } from "lucide-react";
 import { api } from "../lib/api";
 import { keys, useSettings } from "../lib/hooks";
 import { LANGUAGES, cx } from "../lib/util";
 import { Badge, Button, Field, Input, Segmented, Select, Spinner } from "../components/ui";
+import { UpdatePanel } from "../components/UpdateCard";
 import type { AiProvider, Effort, ImageDetail } from "../../../shared/types";
 
 type ModelOption = { id: string; name: string; note: string };
@@ -362,6 +363,10 @@ export function Settings() {
         </form>
       </Card>
 
+      <Card id="updates" icon={<ArrowUpCircle className="size-5" />} title="Updates" desc="New versions come from the app's GitHub releases.">
+        <UpdatePanel />
+      </Card>
+
       <Card icon={<FolderOpen className="size-5" />} title="On this computer">
         <dl className="grid gap-3 text-sm">
           <div className="flex items-center gap-3">
@@ -384,9 +389,9 @@ export function Settings() {
   );
 }
 
-function Card({ icon, title, desc, children }: { icon: React.ReactNode; title: string; desc?: string; children: React.ReactNode }) {
+function Card({ id, icon, title, desc, children }: { id?: string; icon: React.ReactNode; title: string; desc?: string; children: React.ReactNode }) {
   return (
-    <section className="rounded-3xl bg-surface border border-line shadow-card p-6 mb-5">
+    <section id={id} className="scroll-mt-24 rounded-3xl bg-surface border border-line shadow-card p-6 mb-5">
       <div className="flex items-start gap-3 mb-4">
         <div className="size-10 rounded-xl grid place-items-center bg-accent-soft text-accent-ink shrink-0">{icon}</div>
         <div>

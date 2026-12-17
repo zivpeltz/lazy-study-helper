@@ -181,6 +181,7 @@ export function updateDoc(courseId: string, docId: string, patch: Partial<DocRec
 export function deleteDoc(courseId: string, docId: string): void {
   fs.rmSync(paths.doc(courseId, docId), { recursive: true, force: true });
   fs.rmSync(paths.ai(courseId, docId), { recursive: true, force: true });
+  fs.rmSync(path.join(paths.course(courseId), "notes", `${docId}.json`), { force: true });
 }
 
 export const docFiles = (courseId: string, docId: string) => {

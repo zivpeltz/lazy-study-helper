@@ -63,6 +63,16 @@ async function startBackend(): Promise<string> {
   logToFile(process.env.LSH_DATA_DIR ?? path.join(os.homedir(), ".lazy-study-helper"));
   // Loaded only now, so the server reads the environment set above.
   const { startServer } = await import("../server/app.ts");
+  // Let the server's updater restart the app once an update is installed.
+  const { setDesktopHooks } = await import("../server/update.ts");
+  setDesktopHooks({
+    relaunch: (execPath) => {
+      app.relaunch(execPath ? { execPath, args: process.argv.slice(1) } : undefined);
+      app.exit(0);
+    },
+    quit: () => app.quit(),
+    openPath: (file) => shell.openPath(file),
+  });
   const preferred = Number(process.env.LSH_PORT ?? 4317);
   // A fixed port keeps the UI's saved preferences (theme, panel sizes) between launches.
   // If `npm start` already holds it, try a few neighbours, then any free port.

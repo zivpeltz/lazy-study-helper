@@ -15,6 +15,18 @@ import type {
   SectionKind,
   GlossaryEntry,
   AiProvider,
+  UpdateInfo,
+  UpdateStatus,
+  SlideNote,
+  NoteListItem,
+  SummaryState,
+  QuizQuestion,
+  QuizRecord,
+  CardState,
+  CardGrade,
+  SearchHit,
+  ExamMap,
+  SharedMatch,
 } from "../../../shared/types";
 
 export class ApiError extends Error {
@@ -73,6 +85,9 @@ export interface ExplainedList {
 
 export const api = {
   settings: () => req<PublicSettings>("GET", "/settings"),
+  update: (force = false) => req<UpdateInfo>("GET", `/update${force ? "?force=1" : ""}`),
+  updateStatus: () => req<UpdateStatus>("GET", "/update/status"),
+  installUpdate: () => req<UpdateStatus>("POST", "/update/install"),
   saveSettings: (s: Record<string, unknown>) => req<PublicSettings>("PUT", "/settings", s),
   planUsage: () =>
     req<{ provider: "api" | "claude-code"; plan: { updatedAt: string; status: string; windows: Record<string, { utilization: number; resetsAt: number | null; status: string }> } | null }>(
@@ -91,7 +106,41 @@ export const api = {
 
   courses: () => req<CourseSummary[]>("GET", "/courses"),
   course: (id: string) => req<CourseDetail>("GET", c(id)),
-  exportUrl: (id: string, chats = false) => `/api${c(id)}/export${chats ? "?chats=1" : ""}`,
+  exportUrl: (id: string, opts: { chats?: boolean; notes?: boolean; explanationsOnly?: boolean } = {}) => {
+    const q = new URLSearchParams();
+    if (opts.chats) q.set("chats", "1");
+    if (opts.notes) q.set("notes", "1");
+    if (opts.explanationsOnly) q.set("explanations", "1");
+    return `/api${c(id)}/export${q.size ? `?${q}` : ""}`;
+  },
+  importExplanations: async (courseId: string, file: File): Promise<{ matches: SharedMatch[]; decks: number }> => {
+    const form = new FormData();
+    form.append("file", file);
+    return req("POST", `${c(courseId)}/import-explanations`, form);
+  },
+
+  notes: (courseId: string) => req<NoteListItem[]>("GET", `${c(courseId)}/notes`),
+  docNotes: (courseId: string, docId: string) => req<Record<string, SlideNote>>("GET", `${d(courseId, docId)}/notes`),
+  saveNote: (courseId: string, docId: string, page: number, text: string) => req<SlideNote | null>("PUT", `${d(courseId, docId)}/notes/${page}`, { text }),
+
+  summary: (courseId: string) => req<SummaryState>("GET", `${c(courseId)}/summary`),
+  updateSummary: (courseId: string, rebuild = false) => req<SummaryState>("POST", `${c(courseId)}/summary`, { rebuild }),
+
+  quiz: (courseId: string, scope: { docId?: string; sectionId?: string; n?: number }) => {
+    const q = new URLSearchParams();
+    if (scope.docId) q.set("docId", scope.docId);
+    if (scope.sectionId) q.set("sectionId", scope.sectionId);
+    q.set("n", String(scope.n ?? 10));
+    return req<{ questions: QuizQuestion[]; total: number; records: Record<string, QuizRecord> }>("GET", `${c(courseId)}/study/quiz?${q}`);
+  },
+  answerQuiz: (courseId: string, id: string, right: boolean) => req<QuizRecord>("POST", `${c(courseId)}/study/quiz/${encodeURIComponent(id)}`, { right }),
+  cards: (courseId: string) =>
+    req<{ cards: { entry: GlossaryEntry; state: CardState | null }[]; due: number; fresh: number; total: number; nextDue: string | null }>("GET", `${c(courseId)}/study/cards`),
+  reviewCard: (courseId: string, id: string, grade: CardGrade) => req<CardState>("POST", `${c(courseId)}/study/cards/${id}`, { grade }),
+  resetStudy: (courseId: string, what: "cards" | "quiz") => req<{ ok: true }>("POST", `${c(courseId)}/study/reset`, { what }),
+
+  search: (courseId: string, q: string) => req<SearchHit[]>("GET", `${c(courseId)}/search?q=${encodeURIComponent(q)}`),
+  exams: (courseId: string) => req<ExamMap>("GET", `${c(courseId)}/exams`),
   importCourse: async (file: File): Promise<Course> => {
     const form = new FormData();
     form.append("file", file);

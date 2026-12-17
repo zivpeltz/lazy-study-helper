@@ -5,14 +5,32 @@ import fs from "node:fs";
 import path from "node:path";
 import { zipSync, unzipSync, strToU8, strFromU8 } from "fflate";
 import { paths, APP_VERSION } from "../config.ts";
-import { newId, newUid, getCourse, ensureUid } from "./courses.ts";
-import type { Course, DocRecord, SlideExplanation } from "../../shared/types.ts";
+import { newId, newUid, getCourse, ensureUid, listDocs, saveCourse } from "./courses.ts";
+import { addSharedPackage, deckRecord } from "./shared.ts";
+import type { Course, DocRecord, SharedMatch, SlideExplanation } from "../../shared/types.ts";
 
 const FORMAT = "lazy-study-helper-course";
 
-function keep(rel: string, withChats: boolean): boolean {
+export interface ExportOptions {
+  chats?: boolean;
+  notes?: boolean;
+  /** Only the AI's work (explanations, overviews), not the slides or books: classmates
+   *  who have the same slides get the explanations matched onto them. */
+  explanationsOnly?: boolean;
+}
+
+function keep(rel: string, opts: ExportOptions): boolean {
   const parts = rel.split("/");
-  if (rel === "progress.json") return false;
+  const withChats = Boolean(opts.chats);
+  if (rel === "progress.json" || rel === "study.json") return false;
+  if (parts[0] === "shared") return false; // explanations received from others
+  if (parts[0] === "notes" && !opts.notes) return false;
+  if (opts.explanationsOnly) {
+    if (rel === "course.json") return true;
+    if (parts[0] === "notes") return true;
+    // AI files only; the summary and dictionary point at this course's own decks.
+    return parts[0] === "ai" && /^(overview|search-terms|slide-\d+)\.json$/.test(parts[2] ?? "");
+  }
   if (parts[0] === "docs" && parts[2] === "img") return false; // rendered slide images: rebuilt on demand
   if (/\.before-translation\.json$|\.tmp$/.test(rel)) return false;
   if (!withChats && /^ai\/[^/]+\/chat-\d+\.json$/.test(rel)) return false;
@@ -33,6 +51,8 @@ export interface CourseManifest {
   format: typeof FORMAT;
   /** 2 added `catalog`; version 1 files have only the course name. */
   version: 2;
+  /** "explanations": no slides or books, only the AI's work, with slide fingerprints in course/decks.json. */
+  contents: "full" | "explanations";
   exportedAt: string;
   appVersion: string;
   chats: boolean;
@@ -62,7 +82,7 @@ export interface CourseManifest {
   };
 }
 
-function catalogFor(course: Course, files: Record<string, Uint8Array>): CourseManifest["catalog"] {
+function catalogFor(course: Course, files: Record<string, Uint8Array>, deckList?: { role: DocRecord["role"]; pageCount: number }[]): CourseManifest["catalog"] {
   const json = <T>(rel: string): T | null => {
     const b = files[`course/${rel}`];
     if (!b) return null;
@@ -76,7 +96,7 @@ function catalogFor(course: Course, files: Record<string, Uint8Array>): CourseMa
     .filter((f) => /^course\/docs\/[^/]+\/doc\.json$/.test(f))
     .map((f) => json<DocRecord>(f.slice("course/".length)))
     .filter((d): d is DocRecord => Boolean(d));
-  const decks = docs.filter((d) => d.role === "slides");
+  const decks = (deckList ?? docs).filter((d) => d.role === "slides");
   const models = new Map<string, { provider?: string; model: string; slides: number }>();
   let explained = 0;
   let first: string | undefined;
@@ -118,29 +138,37 @@ function catalogFor(course: Course, files: Record<string, Uint8Array>): CourseMa
   };
 }
 
-export function exportCourse(courseId: string, opts: { chats?: boolean } = {}): { name: string; data: Uint8Array } {
+export function exportCourse(courseId: string, opts: ExportOptions = {}): { name: string; data: Uint8Array } {
   const course = ensureUid(getCourse(courseId));
   const dir = paths.course(courseId);
   const files: Record<string, Uint8Array> = {};
-  for (const rel of walk(dir)) if (keep(rel, Boolean(opts.chats))) files[`course/${rel}`] = fs.readFileSync(path.join(dir, rel));
+  for (const rel of walk(dir)) if (keep(rel, opts)) files[`course/${rel}`] = fs.readFileSync(path.join(dir, rel));
+  let decks: ReturnType<typeof deckRecord>[] | undefined;
+  if (opts.explanationsOnly) {
+    // Each slide's fingerprint stands in for the slide itself.
+    decks = listDocs(courseId)
+      .filter((d) => d.status === "ready")
+      .map((d) => deckRecord(courseId, d));
+    files["course/decks.json"] = strToU8(JSON.stringify(decks));
+  }
   const manifest: CourseManifest = {
     format: FORMAT,
     version: 2,
+    contents: opts.explanationsOnly ? "explanations" : "full",
     exportedAt: new Date().toISOString(),
     appVersion: APP_VERSION,
     chats: Boolean(opts.chats),
     course: course.name,
-    catalog: catalogFor(course, files),
+    catalog: catalogFor(course, files, decks),
   };
   files["manifest.json"] = strToU8(JSON.stringify(manifest, null, 2));
   // PDFs and images barely compress; text compresses well.
   const data = zipSync(files, { level: 6 });
   const safe = course.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "course";
-  return { name: `${safe}.lshcourse`, data };
+  return { name: `${safe}${opts.explanationsOnly ? " (explanations)" : ""}.lshcourse`, data };
 }
 
-/** Add an exported course as a new course (a new id, so it never overwrites one you have). */
-export function importCourse(file: string): Course {
+function readPackage(file: string): { entries: Record<string, Uint8Array>; manifest: Partial<CourseManifest> } {
   let entries: Record<string, Uint8Array>;
   try {
     entries = unzipSync(fs.readFileSync(file));
@@ -151,6 +179,23 @@ export function importCourse(file: string): Course {
   if (manifest?.format !== FORMAT || !entries["course/course.json"]) {
     throw Object.assign(new Error("That isn't a Lazy Study Helper course file."), { status: 400 });
   }
+  return { entries, manifest };
+}
+
+/** Add the explanations from a course file (full or explanations-only) to a course you have:
+ *  they're matched onto your decks by their slides' text, now and whenever you add slides. */
+export function importExplanationsInto(courseId: string, file: string): { matches: SharedMatch[]; decks: number } {
+  getCourse(courseId);
+  const { entries, manifest } = readPackage(file);
+  const name = manifest.catalog?.name ?? manifest.course ?? "a shared course";
+  const matches = addSharedPackage(courseId, entries, { courseName: name, exportedAt: manifest.exportedAt });
+  return { matches, decks: manifest.catalog?.decks ?? 0 };
+}
+
+/** Add an exported course as a new course (a new id, so it never overwrites one you have). */
+export function importCourse(file: string): Course {
+  const { entries, manifest } = readPackage(file);
+  if (manifest.contents === "explanations") return importExplanationsAsCourse(entries, manifest);
   const id = newId();
   const dir = paths.course(id);
   for (const [name, bytes] of Object.entries(entries)) {
@@ -184,5 +229,24 @@ export function importCourse(file: string): Course {
       fs.writeFileSync(f, JSON.stringify({ ...doc, courseId: id }, null, 2));
     }
   }
+  return course;
+}
+
+/** An explanations-only file opened as a new course: its details and sections, no files yet.
+ *  The explanations wait in the course and attach to each deck as you add its slides. */
+function importExplanationsAsCourse(entries: Record<string, Uint8Array>, manifest: Partial<CourseManifest>): Course {
+  const stored: Course = JSON.parse(strFromU8(entries["course/course.json"]));
+  const now = new Date().toISOString();
+  const course: Course = {
+    ...stored,
+    id: newId(),
+    uid: stored.uid || newUid(),
+    sections: Array.isArray(stored.sections) ? stored.sections : [],
+    importedFrom: { ...(manifest.exportedAt ? { exportedAt: manifest.exportedAt } : {}), ...(manifest.appVersion ? { appVersion: manifest.appVersion } : {}), importedAt: now },
+    createdAt: now,
+  };
+  delete course.source;
+  saveCourse(course);
+  addSharedPackage(course.id, entries, { courseName: manifest.catalog?.name ?? stored.name, exportedAt: manifest.exportedAt });
   return course;
 }

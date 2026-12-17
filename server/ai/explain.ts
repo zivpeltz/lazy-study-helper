@@ -6,6 +6,7 @@ import { readJson, writeJson, exists } from "../store/fsutil.ts";
 import { getCourse, getDoc, getPages, getOutline, getChunks, listDocs } from "../store/courses.ts";
 import { getSettings } from "../store/settings.ts";
 import { addTerms, glossaryNamesUsedIn, noteTermUses } from "../store/glossary.ts";
+import { getNote } from "../store/notes.ts";
 import { expectedLanguage } from "./language.ts";
 import { ensurePageImage } from "../ingest/process.ts";
 import { claudeImageSize } from "../ingest/pdf.ts";
@@ -67,7 +68,7 @@ export function isGenerating(courseId: string, docId: string, page: number): boo
   return inflight.has(`slide:${courseId}:${docId}:${page}`);
 }
 
-function language(courseId: string): string {
+export function language(courseId: string): string {
   const { name, from } = expectedLanguage(courseId);
   if (name && from !== "detected") {
     return `Write everything in ${name}. Keep standard technical terms; you may add the original term in parentheses when the slides use a different language.`;
@@ -614,6 +615,10 @@ export async function chatAboutSlide(
       overview ? `<lecture title="${overview.title}">\n${overview.summary}\n</lecture>` : `<lecture file="${doc.title}"/>`,
       `<slide n="${page}" of="${pages.length}">\n${info.text || "(image only)"}\n</slide>`,
       explanation ? `<explanation_already_shown>\n${explanation.tldr}\n\n${explanation.explanation}\n</explanation_already_shown>` : "",
+      (() => {
+        const note = getNote(courseId, docId, page);
+        return note ? `<student_note>\nThe student's own note on this slide (it may help to know what they already understood or asked themselves):\n${clip(note.text, 3000)}\n</student_note>` : "";
+      })(),
       language(courseId),
     ]
       .filter(Boolean)

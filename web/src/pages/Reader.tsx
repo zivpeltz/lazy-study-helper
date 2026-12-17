@@ -16,6 +16,7 @@ import {
   Check,
   RotateCw,
   BookA,
+  NotebookPen,
 } from "lucide-react";
 import { api, pageImage, type ExplainedList } from "../lib/api";
 import { keys, useJobs, useLocalStorage, useSettings } from "../lib/hooks";
@@ -28,10 +29,11 @@ import { SlideStage } from "../components/reader/SlideStage";
 import { ExplainPanel } from "../components/reader/ExplainPanel";
 import { ChatPanel } from "../components/reader/ChatPanel";
 import { OverviewPanel } from "../components/reader/OverviewPanel";
+import { NotesPanel } from "../components/reader/NotesPanel";
 import { MaterialViewer, type MaterialTarget } from "../components/reader/MaterialViewer";
 import type { SlideExplanation } from "../../../shared/types";
 
-type Tab = "explain" | "ask" | "overview" | "terms";
+type Tab = "explain" | "ask" | "notes" | "overview" | "terms";
 
 /** Generates explanations on demand, with de-duplication and per-page error tracking. */
 function useExplainer(courseId: string, docId: string) {
@@ -193,6 +195,7 @@ function ReaderInner() {
       else if (e.key === "o") setTab("overview");
       else if (e.key === "x") setTab("explain");
       else if (e.key === "t") setTab("terms");
+      else if (e.key === "n") setTab("notes");
       else if (/^[1-9]$/.test(e.key)) setPinned((cur) => (cur === Number(e.key) ? null : Number(e.key)));
       else if (e.key === "Escape") setPinned(null);
     };
@@ -377,6 +380,7 @@ function ReaderInner() {
               <span className="flex items-center gap-1"><Kbd>E</Kbd> explain</span>
               <span className="flex items-center gap-1"><Kbd>1</Kbd>–<Kbd>5</Kbd> pointers</span>
               <span className="flex items-center gap-1"><Kbd>A</Kbd> ask</span>
+              <span className="flex items-center gap-1"><Kbd>N</Kbd> note</span>
             </div>
           </div>
         </main>
@@ -395,6 +399,7 @@ function ReaderInner() {
               [
                 ["explain", "Explain", Sparkles],
                 ["ask", "Ask", MessageCircle],
+                ["notes", "Notes", NotebookPen],
                 ["overview", "Lecture", Compass],
                 ["terms", "Terms", BookA],
               ] as const
@@ -431,6 +436,7 @@ function ReaderInner() {
               />
             )}
             {tab === "ask" && <ChatPanel courseId={courseId} docId={docId} page={page} hasKey={hasKey} />}
+            {tab === "notes" && <NotesPanel courseId={courseId} docId={docId} page={page} />}
             {tab === "terms" && <TermsTab courseId={courseId} docId={docId} page={page} explanation={exp} />}
             {tab === "overview" && <OverviewPanel courseId={courseId} docId={docId} page={page} hasKey={hasKey} onGo={go} onOpenMaterial={setMaterial} />}
           </div>

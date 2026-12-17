@@ -51,6 +51,7 @@ export class BM25<T> {
   private docs: { item: T; tf: Map<string, number>; len: number }[] = [];
   private df = new Map<string, number>();
   private avgLen = 0;
+  private totalLen = 0;
   constructor(
     private k1 = 1.4,
     private b = 0.75,
@@ -62,7 +63,8 @@ export class BM25<T> {
     for (const t of tokens) tf.set(t, (tf.get(t) ?? 0) + 1);
     for (const t of tf.keys()) this.df.set(t, (this.df.get(t) ?? 0) + 1);
     this.docs.push({ item, tf, len: tokens.length });
-    this.avgLen = this.docs.reduce((s, d) => s + d.len, 0) / this.docs.length;
+    this.totalLen += tokens.length;
+    this.avgLen = this.totalLen / this.docs.length;
   }
 
   get size(): number {

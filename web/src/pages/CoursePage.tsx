@@ -24,11 +24,13 @@ import {
   Wand2,
   FileQuestion,
   Download,
+  Upload,
+  Brain,
 } from "lucide-react";
 import { api, pageImage, type CourseDetail } from "../lib/api";
 import { keys, useJobs } from "../lib/hooks";
 import { ACCEPT, KIND_LABEL, LANGUAGES, ROLE_HINT, ROLE_LABEL, courseByline, cx, hueStyle, pct, plural } from "../lib/util";
-import { Badge, Button, Dropzone, EmptyState, Field, Input, inputCls, Menu, MenuItem, Modal, PageImage, ProgressBar, Select, Spinner } from "../components/ui";
+import { Badge, Button, Dropzone, EmptyState, Field, Input, inputCls, Menu, MenuItem, Modal, PageImage, ProgressBar, Segmented, Select, Spinner } from "../components/ui";
 import type { DocRecord, DocRole, Section, SectionKind } from "../../../shared/types";
 
 const ROLE_ICON: Record<DocRole, typeof Presentation> = {
@@ -216,6 +218,9 @@ function Hero({ data, continueAt, onSettings }: { data: CourseDetail; continueAt
         </div>
         <div className="flex flex-col items-end gap-3">
           <div className="flex gap-2">
+            <Link to={`/c/${course.id}/study`} className="h-10 px-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur text-sm font-medium flex items-center gap-2 transition">
+              <Brain className="size-4" /> Study
+            </Link>
             <Link to={`/c/${course.id}/glossary`} className="h-10 px-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur text-sm font-medium flex items-center gap-2 transition">
               <BookA className="size-4" /> Dictionary
             </Link>
@@ -691,22 +696,101 @@ function CourseDetailsFields({ value, onChange }: { value: Details; onChange: (d
   );
 }
 
-/** Export the course to one file to give classmates, with the explanations already made. */
+/** Export the course to one file to give classmates, and add explanations a classmate shared. */
 function ShareCourse({ courseId }: { courseId: string }) {
+  const qc = useQueryClient();
+  const [mode, setMode] = useState<"explanations" | "full">("explanations");
   const [chats, setChats] = useState(false);
+  const [notes, setNotes] = useState(false);
+  const add = useMutation({
+    mutationFn: (file: File) => api.importExplanations(courseId, file),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: keys.course(courseId) });
+      qc.invalidateQueries({ queryKey: ["explanation"] });
+      qc.invalidateQueries({ queryKey: ["explained"] });
+    },
+  });
+  const r = add.data;
+  const copied = r?.matches.reduce((n, m) => n + m.copied, 0) ?? 0;
   return (
-    <div className="rounded-2xl border border-line bg-surface-2 p-4">
-      <div className="text-sm font-semibold">Share with classmates</div>
-      <p className="text-[12.5px] text-muted mt-1">
-        Saves the course as one <b>.lshcourse</b> file: its files, explanations, lecture overviews and dictionary. Your progress and API keys are never included. Classmates open it from <b>Your courses → Open course file</b>.
+    <div className="rounded-2xl border border-line bg-surface-2 p-4 space-y-3">
+      <div>
+        <div className="text-sm font-semibold">Share with classmates</div>
+        <p className="text-[12.5px] text-muted mt-1">
+          Saves one <b>.lshcourse</b> file. Your progress, flashcards and API keys are never included.
+        </p>
+      </div>
+      <Segmented<"explanations" | "full">
+        value={mode}
+        onChange={setMode}
+        options={[
+          { value: "explanations", label: "Explanations only" },
+          { value: "full", label: "Everything" },
+        ]}
+      />
+      <p className="text-[12.5px] text-muted">
+        {mode === "explanations"
+          ? "The explanations and lecture overviews, without the slides or books: small, and it doesn't pass the lecturer's files around. Each explanation lands on the matching slide of your classmate's own copy, even if their deck has a slide more or less."
+          : "The slides, books, explanations, overviews and dictionary: a complete copy of the course for someone who doesn't have the files."}
       </p>
-      <label className="flex items-center gap-2 text-[13px] mt-3">
-        <input type="checkbox" checked={chats} onChange={(e) => setChats(e.target.checked)} />
-        Include my Ask chats
-      </label>
-      <a href={api.exportUrl(courseId, chats)} download className="inline-block mt-3">
-        <Button size="sm" icon={<Download className="size-4" />}>Export course</Button>
+      <div className="flex flex-wrap gap-x-5 gap-y-1">
+        <label className="flex items-center gap-2 text-[13px]">
+          <input type="checkbox" checked={notes} onChange={(e) => setNotes(e.target.checked)} />
+          Include my notes
+        </label>
+        {mode === "full" && (
+          <label className="flex items-center gap-2 text-[13px]">
+            <input type="checkbox" checked={chats} onChange={(e) => setChats(e.target.checked)} />
+            Include my Ask chats
+          </label>
+        )}
+      </div>
+      <a href={api.exportUrl(courseId, { chats: mode === "full" && chats, notes, explanationsOnly: mode === "explanations" })} download className="inline-block">
+        <Button size="sm" icon={<Download className="size-4" />}>Export</Button>
       </a>
+
+      <div className="pt-3 border-t border-line">
+        <div className="text-sm font-semibold">Add a classmate's explanations</div>
+        <p className="text-[12.5px] text-muted mt-1">
+          Open a course file someone shared: its explanations attach to the matching slides of your decks here, and to decks you add later. Your own explanations are never replaced.
+        </p>
+        <label className="inline-block mt-2">
+          <input
+            type="file"
+            accept=".lshcourse"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) add.mutate(f);
+              e.target.value = "";
+            }}
+          />
+          <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg text-[13px] font-medium bg-surface border border-line-2 hover:bg-surface-2 shadow-card cursor-pointer">
+            {add.isPending ? <Spinner className="size-4" /> : <Upload className="size-4" />} Open course file
+          </span>
+        </label>
+        {add.error && <p className="text-[12.5px] text-bad mt-2">{(add.error as Error).message}</p>}
+        {r && (
+          <div className="text-[12.5px] mt-2 space-y-1">
+            {r.matches.length ? (
+              <>
+                <p className="text-ink-2 font-medium">
+                  Added {copied} explanation{copied === 1 ? "" : "s"} to {r.matches.length} deck{r.matches.length === 1 ? "" : "s"}:
+                </p>
+                <ul className="text-muted list-disc ms-5">
+                  {r.matches.map((m) => (
+                    <li key={m.docId} dir="auto">
+                      {m.docTitle}: {m.matchedPages} matching slides{m.copied < m.matchedPages ? `, ${m.copied} new` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : (
+              <p className="text-muted">None of your decks match yet. The explanations are kept: they attach when you add the same slides.</p>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

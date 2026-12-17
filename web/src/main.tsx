@@ -10,6 +10,7 @@ import { Reader } from "./pages/Reader";
 import { Settings } from "./pages/Settings";
 import { GlossaryPage } from "./pages/Glossary";
 import { DriveImport } from "./pages/DriveImport";
+import { StudyPage } from "./pages/Study";
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { retry: 1, refetchOnWindowFocus: false, staleTime: 5_000 } },
@@ -24,6 +25,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/" element={<Shell><Library /></Shell>} />
           <Route path="/c/:courseId" element={<Shell><CoursePage /></Shell>} />
           <Route path="/c/:courseId/glossary" element={<Shell><GlossaryPage /></Shell>} />
+          <Route path="/c/:courseId/study" element={<Shell><StudyPage /></Shell>} />
           <Route path="/settings" element={<Shell><Settings /></Shell>} />
           <Route path="/import" element={<Shell><DriveImport /></Shell>} />
           <Route path="*" element={<Shell><Library /></Shell>} />

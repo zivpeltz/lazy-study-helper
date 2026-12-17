@@ -227,6 +227,7 @@ export function ExplainPanel(p: Props) {
               .filter(Boolean)
               .join("\n")}
           >
+            {e.sharedFrom ? `Shared from ${e.sharedFrom.courseName} · ` : ""}
             {e.generatedBy?.model ?? e.usage.model} · {new Date(e.createdAt).toLocaleDateString()}
             {e.usage.costUsd ? ` · ${money(e.usage.costUsd)}` : ""}
           </span>

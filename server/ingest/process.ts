@@ -10,6 +10,7 @@ import { chunkPdfPages, chunkPlainText } from "./chunk.ts";
 import { startJob, type JobHandle } from "../jobs.ts";
 import { invalidateIndex } from "../retrieval/retrieve.ts";
 import type { DocRecord, DocRole, JobInfo, PageInfo } from "../../shared/types.ts";
+import { applyShared } from "../store/shared.ts";
 
 export const DISPLAY_WIDTH = 1600;
 export const THUMB_WIDTH = 320;
@@ -136,6 +137,16 @@ export async function processDocument(courseId: string, docId: string, job?: Job
       invalidateIndex(courseId);
     }
     setStatus({ status: "ready", kind: "pdf", pageCount: n, aspect, hasText: textChars > n * 15 });
+
+    // Explanations a classmate shared for this same deck: attach them now.
+    if (doc.role === "slides") {
+      try {
+        const m = applyShared(courseId, docId);
+        if (m?.copied) job?.update({ message: `Added ${m.copied} shared explanations` });
+      } catch (err) {
+        console.warn("Matching shared explanations failed:", err);
+      }
+    }
 
     // Pre-render slides so the reader is instant. Reading material renders on demand.
     if (doc.role === "slides") {

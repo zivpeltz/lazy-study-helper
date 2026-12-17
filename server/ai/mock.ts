@@ -57,6 +57,14 @@ export async function mockJson(jsonSchema: Record<string, unknown>, params: { me
       check_yourself: { question: "What happens if the learning rate is far too large?", answer: "The steps overshoot the minimum and the loss can oscillate or diverge." },
     };
   }
+  if ("new_units" in props) {
+    const ids = [...text.matchAll(/<lecture doc_id="([^"]+)"[^>]*file="([^"]*)"/g)].map((m) => ({ id: m[1], file: m[2] }));
+    return {
+      overview: "So far the course builds from **graph traversal** to **shortest paths**: each lecture reuses the previous one's ideas.",
+      new_units: ids.map((l, i) => ({ doc_id: l.id, title: `About ${l.file}`, gist: `What ${l.file} adds to the course.`, builds_on: i ? [ids[i - 1].id] : [] })),
+      themes: [{ name: "Graphs", description: "Every lecture works on graphs.", doc_ids: ids.map((l) => l.id) }],
+    };
+  }
   if ("summary" in props && "outline" in props) {
     const mat = /<material id="([^"]+)"/.exec(text)?.[1];
     return {

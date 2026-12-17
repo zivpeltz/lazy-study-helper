@@ -215,3 +215,25 @@ export const translateSchema = z.object({
   check_question: z.string().default(""),
   check_answer: z.string().default(""),
 });
+
+// ---------- course summary ----------
+
+export const summaryJsonSchema = obj({
+  overview: str("Markdown, 150-350 words: what the course covers so far and how it fits together."),
+  new_units: arr(
+    obj({
+      doc_id: str("The lecture's doc_id from <new_lectures>."),
+      title: str("Short title for the lecture."),
+      gist: str("Markdown, 2-4 sentences: what this lecture adds to the course."),
+      builds_on: arr(str(), "doc_ids of earlier lectures it builds on."),
+    }),
+    "One entry per lecture in <new_lectures>.",
+  ),
+  themes: arr(obj({ name: str(), description: str("One sentence."), doc_ids: arr(str(), "Lectures that develop this theme, in course order.") }), "3-8 threads through the course: the full updated list."),
+});
+
+export const summarySchema = z.object({
+  overview: z.string(),
+  new_units: z.array(z.object({ doc_id: z.string(), title: z.string(), gist: z.string(), builds_on: z.array(z.string()).default([]) })).default([]),
+  themes: z.array(z.object({ name: z.string(), description: z.string(), doc_ids: z.array(z.string()).default([]) })).default([]),
+});

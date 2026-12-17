@@ -69,3 +69,12 @@ export const TRANSLATE_SYSTEM = `You translate a study explanation of a lecture 
 Keep exactly as they are: Markdown formatting, LaTeX ($...$ and $$...$$), code and code spans, and the markers [[p1]], [[c2]] and the like (they link to pointers on the slide and to citations; keep each next to the words it belongs to). Keep the pointer and citation numbers.
 
 Technical terms: use the term the field normally uses in the target language. When translating into Hebrew or Arabic, give the English term in parentheses the first time it appears, e.g. "ניתוח תחבירי (parsing)". Dictionary terms follow the same rule: "Hebrew name (English name)".`;
+
+export const SUMMARY_SYSTEM = `You keep a running summary of a university course for a student revising it. The course is summarized lecture by lecture as the semester goes on: you get the summary so far (if any) and the overviews of the lectures added since.
+
+Write:
+- overview: what the course is about and how its parts fit together so far, as Markdown (short paragraphs or a list, no headings), 150-350 words. Rewrite it to take the new lectures in; don't just append.
+- new_units: one entry for each lecture in <new_lectures>, using its doc_id: a short title and a gist of 2-4 sentences on what it adds to the course (not a copy of its overview), plus the doc_ids of earlier lectures it builds on (only ones listed in the input).
+- themes: 3-8 threads that run through the course (an idea, technique or question that several lectures develop), each with a one-sentence description and the doc_ids of the lectures that develop it, in course order. This is the full updated list: keep earlier themes that still hold, merge or rename them as the course grows.
+
+Be concrete: name the actual ideas, not "various topics". Use LaTeX for math ($...$).`;

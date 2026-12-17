@@ -6,6 +6,7 @@ import { api } from "../lib/api";
 import { cx, money } from "../lib/util";
 import { IconButton, ProgressBar } from "./ui";
 import { UsageMeter } from "./UsageMeter";
+import { UpdateBadge } from "./UpdateCard";
 
 export function Logo({ small }: { small?: boolean }) {
   return (
@@ -130,6 +131,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </NavLink>
           </nav>
           <div className="ml-auto flex items-center gap-1">
+            <UpdateBadge />
             <UsageMeter />
             <JobsTray />
             <ThemeToggle />

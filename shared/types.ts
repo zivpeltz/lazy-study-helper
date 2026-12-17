@@ -157,6 +157,8 @@ export interface SlideExplanation {
   generatedBy?: Provenance;
   /** What translated it, when it was translated. */
   translatedBy?: Provenance;
+  /** Copied from someone else's shared explanations, matched to this deck by its slides' text. */
+  sharedFrom?: { courseName: string; exportedAt?: string };
   /** A skippable slide noted without asking the AI. */
   stub?: boolean;
   /** Added when served (not stored): the course's language and whether this one differs. */
@@ -300,4 +302,165 @@ export interface GlossaryEntry {
   /** Slides where the term was defined or used, first one first (at most 12). */
   sources: { docId: string; page: number }[];
   updatedAt: string;
+}
+
+// ---------- app updates ----------
+
+/** How this copy was installed: decides how it updates. "source" = `npm start` from a checkout. */
+export type InstallKind = "exe" | "dmg" | "appimage" | "rpm" | "deb" | "source" | "manual";
+
+export interface UpdateInfo {
+  current: string;
+  latest: string;
+  available: boolean;
+  publishedAt: string;
+  releaseUrl: string;
+  kind: InstallKind;
+  /** This copy can download and install the update itself. */
+  canInstall: boolean;
+  /** Download size in bytes, when there's a file for this computer. */
+  size: number | null;
+}
+
+export type UpdateStatus =
+  | { state: "idle" }
+  | { state: "downloading"; received: number; total: number }
+  | { state: "installing" }
+  | { state: "restarting" }
+  /** Mac: the disk image is open, for dragging the new app into Applications. */
+  | { state: "opened"; file: string }
+  | { state: "error"; error: string };
+
+// ---------- notes ----------
+
+/** Your own note on a slide (private: left out of exports unless you include them). */
+export interface SlideNote {
+  text: string;
+  updatedAt: string;
+}
+
+export interface NoteListItem {
+  docId: string;
+  docTitle: string;
+  page: number;
+  text: string;
+  updatedAt: string;
+}
+
+// ---------- course summary ----------
+
+/** One lecture's place in the course summary. */
+export interface SummaryUnit {
+  docId: string;
+  title: string;
+  /** Markdown, 2-4 sentences: what this lecture adds to the course. */
+  gist: string;
+  /** Earlier lectures this one builds on. */
+  buildsOn: string[];
+}
+
+/** A summary of the course so far, built lecture by lecture from the lecture overviews. */
+export interface CourseSummaryDoc {
+  /** Markdown: what the course is about and where it has got to. */
+  overview: string;
+  units: SummaryUnit[];
+  themes: { name: string; description: string; docIds: string[] }[];
+  /** Each covered deck, with the date of the overview it was written from. */
+  covered: Record<string, string>;
+  usage: Usage;
+  generatedBy?: Provenance;
+  updatedAt: string;
+}
+
+export interface SummaryState {
+  summary: CourseSummaryDoc | null;
+  /** Decks whose overview is new or changed since the summary was written. */
+  pending: { docId: string; title: string }[];
+  /** Slide decks that have no lecture overview yet (opening them or Explain all makes one). */
+  missingOverview: { docId: string; title: string }[];
+}
+
+// ---------- study: quiz and flashcards ----------
+
+export interface QuizQuestion {
+  /** docId:page */
+  id: string;
+  docId: string;
+  docTitle: string;
+  sectionId: string | null;
+  page: number;
+  slideTitle: string;
+  question: string;
+  answer: string;
+}
+
+/** Spaced repetition state of one card (SM-2 style). */
+export interface CardState {
+  /** Days until the next review. */
+  interval: number;
+  ease: number;
+  reps: number;
+  lapses: number;
+  due: string;
+  lastAt: string;
+}
+
+export interface QuizRecord {
+  right: number;
+  wrong: number;
+  lastAt: string;
+  lastRight: boolean;
+}
+
+export interface StudyState {
+  cards: Record<string, CardState>;
+  quiz: Record<string, QuizRecord>;
+}
+
+export type CardGrade = "again" | "hard" | "good" | "easy";
+
+// ---------- search ----------
+
+export interface SearchHit {
+  kind: "slide" | "note" | "term" | "material";
+  docId?: string;
+  docTitle?: string;
+  page?: number;
+  /** Slide title, term name or material heading. */
+  title: string;
+  snippet: string;
+  score: number;
+  termId?: string;
+}
+
+// ---------- past exams ----------
+
+export interface ExamQuestionMatch {
+  docId: string;
+  docTitle: string;
+  page: number;
+  slideTitle: string;
+  score: number;
+}
+
+export interface ExamQuestion {
+  n: string;
+  page: number;
+  text: string;
+  matches: ExamQuestionMatch[];
+}
+
+export interface ExamMap {
+  exams: { docId: string; title: string; questions: ExamQuestion[] }[];
+  /** How many exam questions point at each slide deck, most examined first. */
+  byDeck: { docId: string; title: string; questions: number }[];
+}
+
+// ---------- sharing explanations ----------
+
+export interface SharedMatch {
+  docId: string;
+  docTitle: string;
+  matchedPages: number;
+  copied: number;
 }

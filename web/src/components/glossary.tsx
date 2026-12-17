@@ -13,7 +13,7 @@ import { Markdown } from "./Markdown";
 import katex from "katex";
 
 /** A term name that may contain inline $math$: render the math, keep the rest as text. */
-function TermName({ text }: { text: string }) {
+export function TermName({ text }: { text: string }) {
   const parts = text.split(/(\$[^$]+\$)/g).filter(Boolean);
   return (
     <>
