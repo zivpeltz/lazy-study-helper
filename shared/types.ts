@@ -323,6 +323,8 @@ export interface UpdateInfo {
   canInstall: boolean;
   /** Download size in bytes, when there's a file for this computer. */
   size: number | null;
+  /** Set when GitHub couldn't be asked: `latest` is then empty and `available` false. */
+  error?: string;
 }
 
 export type UpdateStatus =

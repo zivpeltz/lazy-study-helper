@@ -53,6 +53,7 @@ export function UpdatePanel() {
 
   const d = check.data ?? info.data;
   const err = (check.error ?? info.error) as Error | null;
+  const checkError = err?.message ?? d?.error;
 
   if (s && busy(s)) {
     const pct = s.state === "downloading" && s.total ? Math.round((s.received / s.total) * 100) : 100;
@@ -72,7 +73,7 @@ export function UpdatePanel() {
         <span>
           You have version <b>{d?.current ?? "…"}</b>
         </span>
-        {d && !d.available && (
+        {d && !d.error && !d.available && (
           <Badge tone="good">
             <CheckCircle2 className="size-3" /> Up to date
           </Badge>
@@ -87,9 +88,9 @@ export function UpdatePanel() {
         </Button>
       </div>
 
-      {err && (
+      {checkError && (
         <p className="text-[13px] text-bad flex items-center gap-1.5">
-          <AlertCircle className="size-4" /> {err.message}
+          <AlertCircle className="size-4" /> {checkError}
         </p>
       )}
       {s?.state === "error" && (

@@ -83,17 +83,76 @@ interface GhRelease {
   assets: GhAsset[];
 }
 
-let cached: { at: number; info: UpdateInfo; asset?: GhAsset } | null = null;
+/** What each release publishes as `latest.json` (see .github/workflows/release.yml). */
+interface Manifest {
+  version: string;
+  tag: string;
+  publishedAt: string;
+  assets: { name: string; size: number; sha256: string }[];
+}
 
-export async function checkForUpdate(force = false): Promise<UpdateInfo> {
-  if (!force && cached && Date.now() - cached.at < 30 * 60_000) return cached.info;
-  const kind = await installKind();
+const releaseUrl = (tag: string) => `https://github.com/${REPO}/releases/tag/${tag}`;
+
+/** The newest release, from the `latest.json` file attached to it. That's a plain download
+ *  from github.com, which isn't counted against the API's 60 requests an hour per address
+ *  (shared by everyone on the same network, e.g. a university's Wi-Fi). Null when the latest
+ *  release has no such file (releases before 0.1.8). */
+async function fromManifest(): Promise<GhRelease | null> {
+  const res = await fetch(`https://github.com/${REPO}/releases/latest/download/latest.json`, {
+    headers: { "User-Agent": "lazy-study-helper-updater" },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Couldn't reach GitHub (${res.status}).`);
+  const m = (await res.json()) as Manifest;
+  return {
+    tag_name: m.tag,
+    html_url: releaseUrl(m.tag),
+    published_at: m.publishedAt,
+    assets: m.assets.map((a) => ({
+      name: a.name,
+      size: a.size,
+      browser_download_url: `https://github.com/${REPO}/releases/download/${m.tag}/${encodeURIComponent(a.name)}`,
+      digest: `sha256:${a.sha256}`,
+    })),
+  };
+}
+
+/** Until when the GitHub API refused us for its rate limit: no point asking again before. */
+let apiBlockedUntil = 0;
+
+const clock = (ms: number) => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+/** Fallback: GitHub's API (rate limited). */
+async function fromApi(): Promise<GhRelease> {
+  if (Date.now() < apiBlockedUntil) throw new Error(`GitHub is limiting requests from your network. Try again after ${clock(apiBlockedUntil)}.`);
   const res = await fetch(`https://api.github.com/repos/${REPO}/releases/latest`, {
     headers: { Accept: "application/vnd.github+json", "User-Agent": "lazy-study-helper-updater" },
     signal: AbortSignal.timeout(15000),
   });
-  if (!res.ok) throw Object.assign(new Error(res.status === 403 ? "GitHub is limiting requests right now. Try again in a while." : `Couldn't reach GitHub (${res.status}).`), { status: 502 });
-  const rel = (await res.json()) as GhRelease;
+  if ((res.status === 403 || res.status === 429) && res.headers.get("x-ratelimit-remaining") === "0") {
+    const reset = Number(res.headers.get("x-ratelimit-reset")) * 1000;
+    apiBlockedUntil = reset > Date.now() ? reset : Date.now() + 15 * 60_000;
+    throw new Error(`GitHub is limiting requests from your network. Try again after ${clock(apiBlockedUntil)}.`);
+  }
+  if (!res.ok) throw new Error(`Couldn't reach GitHub (${res.status}).`);
+  return (await res.json()) as GhRelease;
+}
+
+let cached: { at: number; info: UpdateInfo; asset?: GhAsset } | null = null;
+
+/** Never fails: when GitHub can't be asked, the answer still says which version this is,
+ *  with `error` set. */
+export async function checkForUpdate(force = false): Promise<UpdateInfo> {
+  if (!force && cached && Date.now() - cached.at < 30 * 60_000) return cached.info;
+  const kind = await installKind();
+  let rel: GhRelease;
+  try {
+    rel = (await fromManifest().catch(() => null)) ?? (await fromApi());
+  } catch (err) {
+    const message = err instanceof Error && err.name !== "TimeoutError" ? err.message : "Couldn't reach GitHub. Check your internet connection.";
+    return { current: APP_VERSION, latest: "", available: false, publishedAt: "", releaseUrl: `https://github.com/${REPO}/releases/latest`, kind, canInstall: false, size: null, error: message };
+  }
   const latest = rel.tag_name.replace(/^v/, "");
   const asset = pickAsset(kind, rel.assets);
   const info: UpdateInfo = {
@@ -126,6 +185,7 @@ export function startUpdate(): UpdateStatus {
 
 async function doUpdate(): Promise<void> {
   const info = await checkForUpdate(true);
+  if (info.error) throw new Error(info.error);
   const asset = cached?.asset;
   if (!info.available) throw new Error("You already have the latest version.");
   if (!info.canInstall || !asset || !desktop) throw new Error("This copy can't update itself: download the new version from GitHub.");

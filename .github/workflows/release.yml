@@ -70,6 +70,25 @@ jobs:
           path: dist
           merge-multiple: true
 
+      # The app's updater reads this file instead of GitHub's API, which allows only 60
+      # requests an hour per network address.
+      - name: Write latest.json
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          cd dist
+          node -e '
+            const fs = require("fs"), crypto = require("crypto");
+            const assets = fs.readdirSync(".").sort().map((name) => ({
+              name,
+              size: fs.statSync(name).size,
+              sha256: crypto.createHash("sha256").update(fs.readFileSync(name)).digest("hex"),
+            }));
+            const tag = process.env.TAG;
+            fs.writeFileSync("latest.json", JSON.stringify({ version: tag.replace(/^v/, ""), tag, publishedAt: new Date().toISOString(), assets }, null, 2));
+          '
+          cat latest.json
+
       - uses: softprops/action-gh-release@v2
         with:
           files: dist/*
