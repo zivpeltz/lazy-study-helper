@@ -176,6 +176,9 @@ export interface DeckOverview {
   searchTerms: string[];
   /** Slides with nothing to learn: they get a short note instead of an AI explanation. */
   skippable?: number[];
+  /** Slides that carry a main idea: explained at the user's effort; the rest at low effort.
+   *  Missing on overviews written before this was added (then every slide gets the user's effort). */
+  core?: number[];
   /** Runs of slides that build one thing step by step: explained once, then step by step. */
   sequences?: SlideSequence[];
   usage: Usage;

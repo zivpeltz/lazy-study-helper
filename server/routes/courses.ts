@@ -396,7 +396,9 @@ coursesRouter.post(
         const before = getOverview(courseId, docId);
         // Overviews from before skip/sequence marking: re-read the lecture once, which saves
         // far more than it costs when many slides are still to explain.
-        const refresh = Boolean(before && before.sequences === undefined && todo.length >= 5);
+        // Same for overviews from before core marking, once enough slides are left to pay for it
+        // (without it every slide is explained at full effort).
+        const refresh = Boolean(before && ((before.sequences === undefined && todo.length >= 5) || (before.core === undefined && todo.length >= 10)));
         const ov = await generateOverview(courseId, docId, { signal: j.signal, force: refresh });
         if (!before || refresh) j.addCost(ov.usage.costUsd);
         let finished = 0;

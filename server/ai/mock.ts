@@ -82,6 +82,7 @@ export async function mockJson(jsonSchema: Record<string, unknown>, params: { me
         { page: 3, title: "The update rule", search_terms: ["gradient descent", "learning rate", "step"] },
         { page: 6, title: "Stochastic GD", search_terms: ["stochastic", "mini-batch"] },
       ],
+      core_pages: [3, 4],
       relevant_material: mat ? [{ material_id: mat, from_page: 1, to_page: 3, why: "Chapter 4 covers exactly this lecture." }] : [],
     };
   }

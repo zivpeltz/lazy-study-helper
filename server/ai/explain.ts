@@ -8,7 +8,8 @@ import { getSettings } from "../store/settings.ts";
 import { addTerms, glossaryNamesUsedIn, noteTermUses } from "../store/glossary.ts";
 import { getNote } from "../store/notes.ts";
 import { expectedLanguage } from "./language.ts";
-import { ensurePageImage } from "../ingest/process.ts";
+import { ensurePageImage, THUMB_WIDTH } from "../ingest/process.ts";
+import { createCanvas, loadImage } from "@napi-rs/canvas";
 import { claudeImageSize } from "../ingest/pdf.ts";
 import { retrieve, materialDocs, materialToc } from "../retrieval/retrieve.ts";
 import { callJson, callStream, visionLimits, AiError, addUsage, provenance } from "./client.ts";
@@ -170,6 +171,7 @@ export function generateOverview(courseId: string, docId: string, opts: { force?
         }),
       searchTerms: [...new Set(data.outline.flatMap((o) => o.search_terms))],
       skippable: [...new Set(data.skippable_pages)].filter((p) => p >= 1 && p <= pages.length).sort((a, b) => a - b),
+      core: [...new Set(data.core_pages)].filter((p) => p >= 1 && p <= pages.length).sort((a, b) => a - b),
       sequences: data.sequences
         .map((q) => ({ first: Math.min(q.first_page, q.last_page), last: Math.max(q.first_page, q.last_page), title: q.title }))
         .filter((q) => q.first >= 1 && q.last <= pages.length && q.last - q.first >= 2 && q.last - q.first <= 15)
@@ -219,6 +221,48 @@ export function listExplained(courseId: string, docId: string): { page: number; 
  *  positions, so a smaller picture is enough for layout and figures; scans keep full size. */
 const IMAGE_BUDGET_TEXT = 1000;
 const IMAGE_BUDGET_STEP = 700;
+/** A slide that is nothing but its text: the text blocks carry the content and the pointers,
+ *  so the picture only shows layout. */
+const IMAGE_BUDGET_TEXT_ONLY = 500;
+
+/** True when nothing but text is drawn on the slide: no diagram, plot, photo, table rules or
+ *  decoration outside the text blocks. Checked on the thumbnail: pixels that differ from the
+ *  background and fall outside every (padded) text block count as ink. Any doubt means false,
+ *  so the slide keeps the larger image. */
+async function isTextOnly(courseId: string, docId: string, info: PageInfo): Promise<boolean> {
+  if (!info.blocks.length || info.text.length < 40) return false;
+  try {
+    const img = await loadImage(await ensurePageImage(courseId, docId, info.index + 1, THUMB_WIDTH));
+    const w = img.width;
+    const h = img.height;
+    const ctx = createCanvas(w, h).getContext("2d");
+    ctx.drawImage(img, 0, 0);
+    const px = ctx.getImageData(0, 0, w, h).data;
+    // Background: the most common colour (coarsely quantised, so JPEG noise doesn't split it).
+    const counts = new Map<number, number>();
+    for (let i = 0; i < px.length; i += 4) {
+      const k = ((px[i] >> 4) << 8) | ((px[i + 1] >> 4) << 4) | (px[i + 2] >> 4);
+      counts.set(k, (counts.get(k) ?? 0) + 1);
+    }
+    const bgKey = [...counts.entries()].sort((a, b) => b[1] - a[1])[0][0];
+    const bg = [((bgKey >> 8) & 15) * 16 + 8, ((bgKey >> 4) & 15) * 16 + 8, (bgKey & 15) * 16 + 8];
+    const padX = 0.015;
+    const padY = 0.02;
+    const inText = (x: number, y: number) =>
+      info.blocks.some((b) => x >= b.x - padX && x <= b.x + b.w + padX && y >= b.y - padY && y <= b.y + b.h + padY);
+    let ink = 0;
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const i = (y * w + x) * 4;
+        const diff = Math.abs(px[i] - bg[0]) + Math.abs(px[i + 1] - bg[1]) + Math.abs(px[i + 2] - bg[2]);
+        if (diff > 60 && !inText(x / w, y / h)) ink++;
+      }
+    }
+    return ink / (w * h) < 0.01;
+  } catch {
+    return false;
+  }
+}
 
 /** Only the glossary terms this slide (or its neighbours) actually uses: the whole list grows all semester. */
 const relevantGlossary = (courseId: string, haystack: string): string[] => glossaryNamesUsedIn(courseId, haystack, 40);
@@ -339,7 +383,14 @@ async function explainSlideInner(
       if (ready) return ready;
     }
 
-    const img = await aiImage(courseId, docId, info, info.blocks.length ? (isStep ? IMAGE_BUDGET_STEP : IMAGE_BUDGET_TEXT) : undefined);
+    const imageBudget = !info.blocks.length
+      ? undefined // a scan or a picture: the image is all there is, so full size
+      : (await isTextOnly(courseId, docId, info))
+        ? IMAGE_BUDGET_TEXT_ONLY
+        : isStep
+          ? IMAGE_BUDGET_STEP
+          : IMAGE_BUDGET_TEXT;
+    const img = await aiImage(courseId, docId, info, imageBudget);
     const px = (b: { x: number; y: number; w: number; h: number }) =>
       `(${Math.round(b.x * img.w)},${Math.round(b.y * img.h)})-(${Math.round((b.x + b.w) * img.w)},${Math.round((b.y + b.h) * img.h)})`;
 
@@ -364,6 +415,12 @@ async function explainSlideInner(
       return `<slide n="${n}">\n${clip(p.blocks.map((b) => `${b.id}: ${clip(b.text, 200)}`).join("\n"), 1200)}\n</slide>`;
     };
     const isHead = Boolean(seq && !isStep);
+    // Reasoning goes where it matters. Low effort for a sequence's later steps, and for slides the
+    // overview didn't mark core (examples, recaps, details: 60-150 words that need little thought).
+    // A sequence's first slide explains the whole run, so it keeps full effort. "Explain anyway" or
+    // regenerate (force) always gets full effort, as do decks whose overview predates core marking.
+    const lightSlide = !isHead && !opts.force && Boolean(overview.core?.length) && !overview.core!.includes(page);
+    const effortCap = isStep || lightSlide ? ("low" as const) : undefined;
     const sequenceSlides =
       seq && isHead
         ? `<sequence_slides>\n${Array.from({ length: seq.last - seq.first }, (_, i) => stepSlide(seq.first + 1 + i)).join("\n")}\n</sequence_slides>`
@@ -405,15 +462,18 @@ async function explainSlideInner(
       isHead ? sequenceHeadSchema : slideSchema,
       isHead ? sequenceHeadJsonSchema : slideJsonSchema,
       {
-        system: SLIDE_SYSTEM,
-        // A step only says what changed: no need for deep reasoning.
-        ...(isStep ? { effort: "low" as const } : {}),
+        // The deck context is the same for every slide of the deck, so it lives in the system
+        // prompt: that's the part every provider caches (the Claude Code CLI only caches the
+        // system prompt and the whole message, which differs per slide).
+        system: [
+          { type: "text", text: SLIDE_SYSTEM },
+          { type: "text", text: deckContext(courseId, doc, overview, pages.length), cache_control: { type: "ephemeral" } },
+        ],
+        ...(effortCap ? { effort: effortCap } : {}),
         messages: [
           {
             role: "user",
             content: [
-              // Same for every slide of the deck: cached after the first call.
-              { type: "text", text: deckContext(courseId, doc, overview, pages.length), cache_control: { type: "ephemeral" } },
               { type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.data } },
               { type: "text", text: slideText },
             ],
@@ -462,7 +522,7 @@ async function explainSlideInner(
       createdAt: new Date().toISOString(),
       usedMaterial: excerpts.length > 0,
       ...(seq ? { sequence: seq } : {}),
-      generatedBy: provenance(u.model, isStep ? "low" : undefined),
+      generatedBy: provenance(u.model, effortCap),
     };
     writeJson(files(courseId, docId).slide(page), result);
     try {
@@ -603,28 +663,29 @@ export async function chatAboutSlide(
       })
     : [];
 
+  // The slide's picture opens the conversation. A slide with a text layer also goes in as text
+  // below, so it gets the same image budget as its explanation; a scan keeps full size.
   const context: Anthropic.Beta.BetaContentBlockParam[] = [];
   if (doc.kind === "pdf") {
-    const img = await aiImage(courseId, docId, info);
+    const img = await aiImage(courseId, docId, info, info.blocks.length ? IMAGE_BUDGET_TEXT : undefined);
     context.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.data } });
   }
-  context.push({
-    type: "text",
-    text: [
-      `<course name="${getCourse(courseId).name}"/>`,
-      overview ? `<lecture title="${overview.title}">\n${overview.summary}\n</lecture>` : `<lecture file="${doc.title}"/>`,
-      `<slide n="${page}" of="${pages.length}">\n${info.text || "(image only)"}\n</slide>`,
-      explanation ? `<explanation_already_shown>\n${explanation.tldr}\n\n${explanation.explanation}\n</explanation_already_shown>` : "",
-      (() => {
-        const note = getNote(courseId, docId, page);
-        return note ? `<student_note>\nThe student's own note on this slide (it may help to know what they already understood or asked themselves):\n${clip(note.text, 3000)}\n</student_note>` : "";
-      })(),
-      language(courseId),
-    ]
-      .filter(Boolean)
-      .join("\n"),
-    cache_control: { type: "ephemeral" },
-  });
+  // What the tutor knows about the slide sits in the system prompt: it stays the same on every
+  // turn, so it's read from the cache instead of resent (the Claude Code CLI folds the turns into
+  // one new message each time, and caches only the system prompt).
+  const slideContext = [
+    `<course name="${getCourse(courseId).name}"/>`,
+    overview ? `<lecture title="${overview.title}">\n${overview.summary}\n</lecture>` : `<lecture file="${doc.title}"/>`,
+    `<slide n="${page}" of="${pages.length}">\n${info.text || "(image only)"}\n</slide>`,
+    explanation ? `<explanation_already_shown>\n${explanation.tldr}\n\n${explanation.explanation}\n</explanation_already_shown>` : "",
+    (() => {
+      const note = getNote(courseId, docId, page);
+      return note ? `<student_note>\nThe student's own note on this slide (it may help to know what they already understood or asked themselves):\n${clip(note.text, 3000)}\n</student_note>` : "";
+    })(),
+    language(courseId),
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
   chat.messages.forEach((m, i) => {
@@ -642,7 +703,11 @@ export async function chatAboutSlide(
   if (!messages.length) messages.push({ role: "user", content: [...context, { type: "text", text: userText }] });
   else messages.push({ role: "user", content: userText });
 
-  const { text, usage } = await callStream({ system: CHAT_SYSTEM, messages, max_tokens: 16000 }, onText, signal);
+  const system: Anthropic.Beta.BetaTextBlockParam[] = [
+    { type: "text", text: CHAT_SYSTEM },
+    { type: "text", text: slideContext, cache_control: { type: "ephemeral" } },
+  ];
+  const { text, usage } = await callStream({ system, messages, max_tokens: 16000 }, onText, signal);
   const now = new Date().toISOString();
   const reply: ChatMessage = { role: "assistant", content: text, at: now };
   chat.messages.push({ role: "user", content: question, at: now }, reply);

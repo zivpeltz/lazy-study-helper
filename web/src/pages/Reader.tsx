@@ -35,6 +35,9 @@ import type { SlideExplanation } from "../../../shared/types";
 
 type Tab = "explain" | "ask" | "notes" | "overview" | "terms";
 
+/** How long a slide must stay open before it (and the next few) are explained automatically. */
+const AUTO_EXPLAIN_DWELL_MS = 1500;
+
 /** Generates explanations on demand, with de-duplication and per-page error tracking. */
 function useExplainer(courseId: string, docId: string) {
   const qc = useQueryClient();
@@ -165,13 +168,17 @@ function ReaderInner() {
     return () => clearTimeout(t);
   }, [page, doc, courseId, docId, qc]);
 
-  // Auto-explain this slide and prefetch the next few.
+  // Auto-explain this slide and prefetch the next few, once the student stays on it: flicking
+  // through a deck shouldn't explain (and pay for) every slide passed on the way.
   useEffect(() => {
     if (!doc || !hasKey || !autoExplain || !listQ.data || doc.role !== "slides") return;
     const ahead = settings?.prefetchAhead ?? 2;
-    for (let p = page; p <= Math.min(pageCount, page + ahead); p++) {
-      if (!explainedPages.has(p) && !generating.has(p) && !errors.has(p)) request(p);
-    }
+    const t = setTimeout(() => {
+      for (let p = page; p <= Math.min(pageCount, page + ahead); p++) {
+        if (!explainedPages.has(p) && !generating.has(p) && !errors.has(p)) request(p);
+      }
+    }, AUTO_EXPLAIN_DWELL_MS);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, doc?.id, hasKey, autoExplain, listQ.data]);
 

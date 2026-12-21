@@ -35,6 +35,7 @@ For each part, list search terms that would find the matching passages in the wr
 
 To save the student's AI budget, also mark:
 - skippable_pages: slides with nothing to learn (title, agenda, admin, "Questions?", "Thank you", bare section dividers). They won't be explained. When unsure, don't mark it.
+- core_pages: slides that carry a main idea (a definition, theorem, algorithm, key mechanism, central example). They get the most careful explanation; other slides get a lighter one. When unsure, mark it core.
 - sequences: runs of 3 or more consecutive slides that build one thing step by step, such as an algorithm run on an example, the stages of a pipeline, a derivation, or one diagram filled in over several slides. They're explained once as a whole, then briefly step by step. Only real step-by-step runs, not just slides on the same topic.`;
 
 export const CHAT_SYSTEM = `You are a patient tutor helping a university student understand one lecture slide. You can see the slide, its text, the explanation the student has already read, and sometimes excerpts from the course's written material.
