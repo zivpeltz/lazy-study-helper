@@ -212,7 +212,10 @@ async function doUpdate(): Promise<void> {
     relaunchSoon(target);
   } else if (kind === "rpm" || kind === "deb") {
     // pkexec shows the system's password prompt.
-    const r = await run("pkexec", kind === "rpm" ? ["rpm", "-U", "--replacepkgs", file] : ["dpkg", "-i", file]);
+    // The rpm isn't signed, and rpm 6 (this Fedora 45 has 6.1) refuses unsigned packages: "does not
+    // verify: no signature". The download was already checked against the release's SHA-256
+    // above, and rpm still checks the package's own digests.
+    const r = await run("pkexec", kind === "rpm" ? ["rpm", "-U", "--replacepkgs", "--nosignature", file] : ["dpkg", "-i", file]);
     if (r.code === 126 || r.code === 127) throw new Error("The update needs your password to install; it was cancelled.");
     if (r.code !== 0) throw new Error(`Installing the update failed: ${r.out.trim().split("\n").slice(-3).join(" ") || `exit ${r.code}`}`);
     fs.rmSync(dir, { recursive: true, force: true });
