@@ -174,7 +174,14 @@ export const api = {
 
   overview: (courseId: string, docId: string) => req<DeckOverview | null>("GET", `${d(courseId, docId)}/overview`),
   makeOverview: (courseId: string, docId: string, force = false) => req<DeckOverview>("POST", `${d(courseId, docId)}/overview`, { force }),
-  glossary: (courseId: string) => req<{ entries: GlossaryEntry[]; docs: Record<string, string> }>("GET", `${c(courseId)}/glossary`),
+  glossary: (courseId: string) =>
+    req<{
+      entries: GlossaryEntry[];
+      docs: Record<string, string>;
+      /** Entries not in the course's explanation language, when there are any. */
+      language: { expected: string; otherIds: string[] } | null;
+    }>("GET", `${c(courseId)}/glossary`),
+  translateGlossary: (courseId: string) => req<{ translated: number }>("POST", `${c(courseId)}/glossary/translate`),
   updateTerm: (courseId: string, id: string, body: { term?: string; definition?: string }) => req<GlossaryEntry>("PATCH", `${c(courseId)}/glossary/${id}`, body),
   deleteTerm: (courseId: string, id: string) => req<{ ok: true }>("DELETE", `${c(courseId)}/glossary/${id}`),
   explained: (courseId: string, docId: string) => req<ExplainedList>("GET", `${d(courseId, docId)}/explanations`),

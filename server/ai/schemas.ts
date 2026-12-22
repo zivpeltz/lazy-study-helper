@@ -218,6 +218,16 @@ export const translateSchema = z.object({
   check_answer: z.string().default(""),
 });
 
+// ---------- translating dictionary entries ----------
+
+export const termsTranslateJsonSchema = obj({
+  terms: arr(obj({ id: str("The entry's id, unchanged."), term: str(), definition: str("Markdown; LaTeX and code kept as is.") })),
+});
+
+export const termsTranslateSchema = z.object({
+  terms: z.array(z.object({ id: z.string(), term: z.string(), definition: z.string() })).default([]),
+});
+
 // ---------- course summary ----------
 
 export const summaryJsonSchema = obj({

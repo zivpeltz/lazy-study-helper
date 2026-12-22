@@ -60,7 +60,7 @@ function load(courseId: string): GlossaryFile | null {
   return readJson<GlossaryFile>(file(courseId), { version: 1, entries: [] });
 }
 
-function merge(entries: GlossaryEntry[], terms: { term: string; definition: string }[], source: { docId: string; page: number }): void {
+function merge(entries: GlossaryEntry[], terms: { term: string; definition: string }[], source: { docId: string; page: number } | null): void {
   const byKey = new Map<string, GlossaryEntry>();
   for (const e of entries) for (const n of [e.term, ...e.aliases]) byKey.set(termKey(n), e);
 
@@ -88,12 +88,12 @@ function merge(entries: GlossaryEntry[], terms: { term: string; definition: stri
         if (k !== termKey(existing.term) && !existing.aliases.some((a) => termKey(a) === k)) existing.aliases.push(n);
         byKey.set(k, existing);
       }
-      if (!existing.sources.some((s) => s.docId === source.docId && s.page === source.page) && existing.sources.length < MAX_SOURCES) {
+      if (source && !existing.sources.some((s) => s.docId === source.docId && s.page === source.page) && existing.sources.length < MAX_SOURCES) {
         existing.sources.push(source);
       }
       existing.updatedAt = now;
     } else {
-      const entry: GlossaryEntry = { id: newId(), term: names[0], aliases: names.slice(1).filter((n, i, all) => termKey(n) !== termKey(names[0]) && all.findIndex((m) => termKey(m) === termKey(n)) === i), definition: t.definition.trim(), sources: [source], updatedAt: now };
+      const entry: GlossaryEntry = { id: newId(), term: names[0], aliases: names.slice(1).filter((n, i, all) => termKey(n) !== termKey(names[0]) && all.findIndex((m) => termKey(m) === termKey(n)) === i), definition: t.definition.trim(), sources: source ? [source] : [], updatedAt: now };
       entries.push(entry);
       for (const n of names) byKey.set(termKey(n), entry);
     }
@@ -134,6 +134,69 @@ export function addTerms(courseId: string, docId: string, page: number, terms: {
   const g = load(courseId) ?? rebuild(courseId);
   merge(g.entries, terms, { docId, page });
   writeJson(file(courseId), g);
+}
+
+/** Give an entry a new name and definition, e.g. its translation. Its old names stay as aliases,
+ *  so text in the old language still links to it; an entry already using one of the new names
+ *  is folded into it. */
+function rename(entries: GlossaryEntry[], e: GlossaryEntry, to: { term: string; definition: string }): void {
+  const names = splitTerm(to.term);
+  if (!names.length || !to.definition.trim()) return;
+  const old = [e.term, ...e.aliases];
+  e.term = names[0];
+  e.aliases = [];
+  e.definition = to.definition.trim();
+  e.updatedAt = new Date().toISOString();
+  const seen = new Set([termKey(e.term)]);
+  for (const n of [...names.slice(1), ...old]) {
+    if (seen.has(termKey(n))) continue;
+    seen.add(termKey(n));
+    e.aliases.push(n);
+  }
+  // Fold in other entries that share a name with it now.
+  for (const other of entries.filter((x) => x !== e && [x.term, ...x.aliases].some((n) => seen.has(termKey(n))))) {
+    for (const n of [other.term, ...other.aliases]) {
+      if (!seen.has(termKey(n))) {
+        seen.add(termKey(n));
+        e.aliases.push(n);
+      }
+    }
+    for (const src of other.sources) {
+      if (e.sources.length < MAX_SOURCES && !e.sources.some((x) => x.docId === src.docId && x.page === src.page)) e.sources.push(src);
+    }
+    entries.splice(entries.indexOf(other), 1);
+  }
+}
+
+/** After a slide's explanation is translated: rename the dictionary entries of its key terms
+ *  (`from`, the old name) to their translations, and add any that aren't in the dictionary. */
+export function translateTerms(courseId: string, docId: string, page: number, changes: { from: string; to: { term: string; definition: string } }[]): void {
+  if (!changes.length) return;
+  const g = load(courseId) ?? rebuild(courseId);
+  const added: { term: string; definition: string }[] = [];
+  for (const c of changes) {
+    const keys = new Set([c.from, ...splitTerm(c.from)].map(termKey));
+    const e = g.entries.find((x) => [x.term, ...x.aliases].some((n) => keys.has(termKey(n))));
+    if (e) rename(g.entries, e, c.to);
+    else added.push(c.to);
+  }
+  merge(g.entries, added, { docId, page });
+  writeJson(file(courseId), g);
+}
+
+/** Replace entries by id (a translation of the dictionary itself). Returns how many changed. */
+export function replaceTerms(courseId: string, changes: { id: string; term: string; definition: string }[]): number {
+  const g = load(courseId);
+  if (!g) return 0;
+  let n = 0;
+  for (const c of changes) {
+    const e = g.entries.find((x) => x.id === c.id);
+    if (!e) continue;
+    rename(g.entries, e, c);
+    n++;
+  }
+  writeJson(file(courseId), g);
+  return n;
 }
 
 export function deleteTerm(courseId: string, id: string): void {

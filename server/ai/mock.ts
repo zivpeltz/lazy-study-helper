@@ -99,6 +99,12 @@ export async function mockJson(jsonSchema: Record<string, unknown>, params: { me
       notes: "Mock plan: one section per folder.",
     };
   }
+  if ("terms" in props) {
+    // Dictionary entries to translate: "Translate into X:\n\n[...]".
+    const target = /Translate into ([^:]+):/.exec(text)?.[1] ?? "English";
+    const entries = JSON.parse(text.slice(text.indexOf("["))) as { id: string; term: string; definition: string }[];
+    return { terms: entries.map((e) => ({ id: e.id, term: `Mock ${target} term ${e.id}`, definition: `Mock definition in ${target}.` })) };
+  }
   throw new Error("mock: unknown schema");
 }
 
