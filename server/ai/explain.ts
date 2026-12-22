@@ -5,7 +5,7 @@ import { paths } from "../config.ts";
 import { readJson, writeJson, exists } from "../store/fsutil.ts";
 import { getCourse, getDoc, getPages, getOutline, getChunks, listDocs } from "../store/courses.ts";
 import { getSettings } from "../store/settings.ts";
-import { addTerms, glossaryNamesUsedIn, noteTermUses } from "../store/glossary.ts";
+import { addTerms, glossaryNamesUsedIn, noteTermUses, translateTerms } from "../store/glossary.ts";
 import { getNote } from "../store/notes.ts";
 import { expectedLanguage } from "./language.ts";
 import { ensurePageImage, THUMB_WIDTH } from "../ingest/process.ts";
@@ -614,7 +614,12 @@ export function translateExplanation(courseId: string, docId: string, page: numb
     };
     writeJson(f.slide(page), result);
     try {
-      addTerms(courseId, docId, page, result.keyTerms);
+      // The dictionary follows the translation: rename the entries of this slide's terms
+      // (paired by position: the translation keeps their order) rather than adding the
+      // translated names as aliases of the old ones.
+      if (data.key_terms.length === exp.keyTerms.length) {
+        translateTerms(courseId, docId, page, exp.keyTerms.map((k, i) => ({ from: k.term, to: data.key_terms[i] })));
+      } else addTerms(courseId, docId, page, result.keyTerms);
     } catch {
       /* the dictionary is a bonus */
     }

@@ -22,7 +22,7 @@ Citations (only from the provided material excerpts)
 
 Also give:
 - a one-sentence tldr;
-- key terms: only terms this slide introduces that are NOT already in the course glossary (it's listed when the slide uses any of its terms; already-listed terms need no new definition), usually 0-3. They build the course dictionary, so name each term the way the course does, with the English name in parentheses when the slides are in another language, e.g. "ניתוח קדימה (Forward analysis)", and define it so it makes sense outside this slide;
+- key terms: only terms this slide introduces that are NOT already in the course glossary (it's listed when the slide uses any of its terms; already-listed terms need no new definition), usually 0-3. They build the course dictionary, so write each term and its definition in the language of your explanation, using the name the field uses in that language; when the slides name it in another language, add the slides' name in parentheses, e.g. "Forward analysis (ניתוח קדימה)" in an English explanation of Hebrew slides, or "ניתוח קדימה (Forward analysis)" in a Hebrew explanation of English slides. Define it so it makes sense outside this slide;
 - for core slides only, one "check yourself" question with its answer that tests understanding rather than recall (leave both empty otherwise).`;
 
 export const OVERVIEW_SYSTEM = `You are a tutor preparing a student who skipped a lecture. You get the text of every slide in the deck (sometimes a sample of slide images, when the deck is scanned or handwritten) and the table of contents of the course's written material.
@@ -69,7 +69,13 @@ export const TRANSLATE_SYSTEM = `You translate a study explanation of a lecture 
 
 Keep exactly as they are: Markdown formatting, LaTeX ($...$ and $$...$$), code and code spans, and the markers [[p1]], [[c2]] and the like (they link to pointers on the slide and to citations; keep each next to the words it belongs to). Keep the pointer and citation numbers.
 
-Technical terms: use the term the field normally uses in the target language. When translating into Hebrew or Arabic, give the English term in parentheses the first time it appears, e.g. "ניתוח תחבירי (parsing)". Dictionary terms follow the same rule: "Hebrew name (English name)".`;
+Technical terms: use the term the field normally uses in the target language. When translating into Hebrew or Arabic, give the English term in parentheses the first time it appears, e.g. "ניתוח תחבירי (parsing)". Dictionary terms (key_terms): keep them in the order given, one for one, and write each in the target language, with the same rule for parentheses: "Hebrew name (English name)".`;
+
+export const TERMS_TRANSLATE_SYSTEM = `You translate entries of a student's course dictionary into another language. For each entry, give the term's usual name in the target language, the one the field uses, and translate its definition faithfully: same content, nothing added or dropped.
+
+Keep Markdown, LaTeX ($...$), code and code spans exactly as they are. Keep names, acronyms and keywords that have no established translation (e.g. "LL(1)", "malloc"). Don't add the old name in parentheses: the dictionary keeps it. When translating into Hebrew or Arabic you may still add the English term in parentheses, e.g. "ניתוח תחבירי (Parsing)".
+
+Return every entry with its id, unchanged.`;
 
 export const SUMMARY_SYSTEM = `You keep a running summary of a university course for a student revising it. The course is summarized lecture by lecture as the semester goes on: you get the summary so far (if any) and the overviews of the lectures added since.
 

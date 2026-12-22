@@ -43,6 +43,7 @@ import {
 } from "../ai/explain.ts";
 import { friendlyError } from "../ai/client.ts";
 import { getGlossary, deleteTerm, updateTerm } from "../store/glossary.ts";
+import { termsInOtherLanguage, translateDictionary } from "../ai/terms.ts";
 import { startJob, findRunning, pool } from "../jobs.ts";
 import type { DocRole, SectionKind, SlideExplanation } from "../../shared/types.ts";
 import { expectedLanguage, languageCheck } from "../ai/language.ts";
@@ -57,7 +58,17 @@ coursesRouter.get(
     const courseId = param(req, "courseId");
     getCourse(courseId);
     const docs = Object.fromEntries(listDocs(courseId).map((d) => [d.id, d.title]));
-    res.json({ entries: getGlossary(courseId), docs });
+    const entries = getGlossary(courseId);
+    const other = termsInOtherLanguage(courseId, entries);
+    res.json({ entries, docs, language: other.length ? { expected: expectedLanguage(courseId).name, otherIds: other.map((e) => e.id) } : null });
+  }),
+);
+coursesRouter.post(
+  "/:courseId/glossary/translate",
+  h(async (req, res) => {
+    const courseId = param(req, "courseId");
+    getCourse(courseId);
+    res.json(await translateDictionary(courseId));
   }),
 );
 coursesRouter.patch(
