@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, X, UploadCloud, ImageOff, RotateCw } from "lucide-react";
 import { cx } from "../lib/util";
@@ -271,17 +271,55 @@ export function EmptyState({ icon, title, children, action }: { icon: ReactNode;
   );
 }
 
+/** A dropdown menu. It is drawn above the page (in a portal), so no card or scroll area can cut it off,
+ * and it opens upward, or shifts left, when there isn't room below or to the right. */
 export function Menu({ trigger, children }: { trigger: ReactNode; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+      const t = e.target as Node;
+      if (!ref.current?.contains(t) && !pop.current?.contains(t)) setOpen(false);
     };
+    // The menu is placed for where the trigger is now: close it rather than leave it behind.
+    const onMove = (e: Event) => {
+      if (!pop.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
     window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
+    window.addEventListener("scroll", onMove, true);
+    window.addEventListener("resize", onMove);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("scroll", onMove, true);
+      window.removeEventListener("resize", onMove);
+      window.removeEventListener("keydown", onKey);
+    };
   }, [open]);
+
+  useLayoutEffect(() => {
+    if (!open) return setPos(null);
+    const t = ref.current?.getBoundingClientRect();
+    const m = pop.current;
+    if (!t || !m) return;
+    const { width, height } = m.getBoundingClientRect();
+    const gap = 6;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    // Right-aligned with the trigger, as before; kept on screen.
+    const left = Math.min(Math.max(8, t.right - width), vw - width - 8);
+    const below = vh - t.bottom - gap - 8;
+    const above = t.top - gap - 8;
+    let top = t.bottom + gap;
+    if (height > below && above > below) top = Math.max(8, t.top - gap - height);
+    setPos({ left, top });
+  }, [open]);
+
   return (
     <div ref={ref} className="relative">
       <div
@@ -293,17 +331,22 @@ export function Menu({ trigger, children }: { trigger: ReactNode; children: (clo
       >
         {trigger}
       </div>
-      {open && (
-        <div
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-          }}
-          className="absolute right-0 top-full mt-1.5 z-40 min-w-48 p-1.5 rounded-2xl bg-surface border border-line shadow-pop animate-rise"
-        >
-          {children(() => setOpen(false))}
-        </div>
-      )}
+      {open &&
+        createPortal(
+          <div
+            ref={pop}
+            onClick={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+            }}
+            // Hidden until placed, so it never flashes at the wrong spot.
+            style={pos ?? { left: 0, top: 0, visibility: "hidden" }}
+            className="fixed z-[70] min-w-48 max-h-[calc(100vh-16px)] overflow-y-auto p-1.5 rounded-2xl bg-surface border border-line shadow-pop animate-rise"
+          >
+            {children(() => setOpen(false))}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

@@ -26,6 +26,9 @@ import {
   Download,
   Upload,
   Brain,
+  Check,
+  ArrowUp,
+  ArrowDown,
 } from "lucide-react";
 import { api, pageImage, type CourseDetail } from "../lib/api";
 import { keys, useJobs } from "../lib/hooks";
@@ -142,7 +145,7 @@ export function CoursePage() {
             <p className="text-[13px] text-muted mb-4">The course book, full summaries, syllabus. Explanations in every section can cite these.</p>
             <div className="space-y-1.5 mb-3">
               {courseWide.map((d) => (
-                <DocRow key={d.id} doc={d} data={data} compact />
+                <DocRow key={d.id} doc={d} data={data} siblings={courseWide.filter((x) => x.role === d.role)} compact />
               ))}
             </div>
             <Dropzone compact accept={ACCEPT} title="Add book or summary" hint="PDF, Word, text" onFiles={(files) => uploadAndRefresh(files, "reading", null)} />
@@ -263,6 +266,7 @@ function SectionCard({ data, section, index, onAdd }: { data: CourseDetail; sect
   const rename = useMutation({ mutationFn: () => api.updateSection(data.course.id, section.id, { title }), onSuccess: refresh });
   const del = useMutation({ mutationFn: () => api.deleteSection(data.course.id, section.id), onSuccess: refresh });
   const move = useMutation({ mutationFn: (to: number) => api.updateSection(data.course.id, section.id, { index: to }), onSuccess: refresh });
+  const setKind = useMutation({ mutationFn: (kind: SectionKind) => api.updateSection(data.course.id, section.id, { kind }), onSuccess: refresh });
 
   const decks = docs.filter((d) => d.role === "slides" && d.status === "ready");
   const total = decks.reduce((s, d) => s + d.pageCount, 0);
@@ -305,6 +309,14 @@ function SectionCard({ data, section, index, onAdd }: { data: CourseDetail; sect
               <MenuItem icon={<Pencil className="size-4" />} onClick={() => { close(); setTitle(section.title); setEditing(true); }}>Rename</MenuItem>
               {index > 0 && <MenuItem icon={<ArrowLeft className="size-4 rotate-90" />} onClick={() => { close(); move.mutate(index - 1); }}>Move up</MenuItem>}
               {index < data.course.sections.length - 1 && <MenuItem icon={<ArrowLeft className="size-4 -rotate-90" />} onClick={() => { close(); move.mutate(index + 1); }}>Move down</MenuItem>}
+              <div className="my-1 border-t border-line" />
+              <div className="px-3 py-1 text-[11px] font-semibold text-muted uppercase tracking-wide">Type</div>
+              {(Object.keys(KIND_LABEL) as SectionKind[]).map((k) => (
+                <MenuItem key={k} icon={<Check className={cx("size-4", k !== section.kind && "invisible")} />} onClick={() => { close(); if (k !== section.kind) setKind.mutate(k); }}>
+                  {KIND_LABEL[k]}
+                </MenuItem>
+              ))}
+              <div className="my-1 border-t border-line" />
               <MenuItem danger icon={<Trash2 className="size-4" />} onClick={() => { close(); if (confirm(`Delete "${section.title}" and its ${docs.length} files?`)) del.mutate(); }}>Delete section</MenuItem>
             </>
           )}
@@ -312,7 +324,7 @@ function SectionCard({ data, section, index, onAdd }: { data: CourseDetail; sect
       </div>
       <div className="px-3 pb-3 space-y-1">
         {ROLE_ORDER.flatMap((role) => docs.filter((d) => d.role === role)).map((d) => (
-          <DocRow key={d.id} doc={d} data={data} />
+          <DocRow key={d.id} doc={d} data={data} siblings={docs.filter((x) => x.role === d.role)} />
         ))}
         {docs.length === 0 && <div className="text-sm text-muted px-3 py-2">No files yet.</div>}
         <div className="flex gap-1.5 px-1 pt-1.5">
@@ -331,7 +343,8 @@ function SectionCard({ data, section, index, onAdd }: { data: CourseDetail; sect
   );
 }
 
-function DocRow({ doc, data, compact }: { doc: DocRecord; data: CourseDetail; compact?: boolean }) {
+/** A file in a section or in the course material. `siblings` are the files listed with it (same place and kind), in order. */
+function DocRow({ doc, data, siblings, compact }: { doc: DocRecord; data: CourseDetail; siblings: DocRecord[]; compact?: boolean }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const courseId = data.course.id;
@@ -339,6 +352,23 @@ function DocRow({ doc, data, compact }: { doc: DocRecord; data: CourseDetail; co
   const update = useMutation({ mutationFn: (body: Partial<DocRecord>) => api.updateDoc(courseId, doc.id, body), onSuccess: refresh });
   const del = useMutation({ mutationFn: () => api.deleteDoc(courseId, doc.id), onSuccess: refresh });
   const redo = useMutation({ mutationFn: () => api.reprocess(courseId, doc.id), onSuccess: () => { refresh(); qc.invalidateQueries({ queryKey: keys.jobs }); } });
+  // Renumber the whole group, so files that share an order number still move.
+  const reorder = useMutation({
+    mutationFn: async (to: number) => {
+      const list = siblings.filter((x) => x.id !== doc.id);
+      list.splice(to, 0, doc);
+      await Promise.all(list.map((x, i) => (x.order === i ? null : api.updateDoc(courseId, x.id, { order: i }))));
+    },
+    onSuccess: refresh,
+  });
+  const at = siblings.findIndex((x) => x.id === doc.id);
+  // Renamed in place: the desktop app has no prompt() dialog.
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(doc.title);
+  const finishRename = () => {
+    setEditing(false);
+    if (title.trim() && title.trim() !== doc.title) update.mutate({ title: title.trim() });
+  };
   const Icon = ROLE_ICON[doc.role];
   const p = data.progress[doc.id];
   const explained = data.explained[doc.id] ?? 0;
@@ -348,7 +378,7 @@ function DocRow({ doc, data, compact }: { doc: DocRecord; data: CourseDetail; co
 
   return (
     <div
-      onClick={() => ready && nav(href)}
+      onClick={() => ready && !editing && nav(href)}
       className={cx(
         "group flex items-center gap-3 rounded-2xl px-2 py-2 transition",
         ready ? "cursor-pointer hover:bg-surface-2" : "opacity-90",
@@ -364,9 +394,29 @@ function DocRow({ doc, data, compact }: { doc: DocRecord; data: CourseDetail; co
         </div>
       )}
       <div className="min-w-0 flex-1">
-        <div className="text-[14px] font-medium truncate" dir="auto">
-          {doc.title}
-        </div>
+        {editing ? (
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={(e) => {
+              e.preventDefault();
+              finishRename();
+            }}
+          >
+            <Input
+              autoFocus
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              onBlur={finishRename}
+              onKeyDown={(e) => e.key === "Escape" && (setTitle(doc.title), setEditing(false))}
+              className="h-8 text-[14px]"
+              dir="auto"
+            />
+          </form>
+        ) : (
+          <div className="text-[14px] font-medium truncate" dir="auto">
+            {doc.title}
+          </div>
+        )}
         <div className="text-xs text-muted mt-0.5 flex items-center gap-2 flex-wrap">
           {!ready ? (
             doc.status === "error" ? (
@@ -402,7 +452,9 @@ function DocRow({ doc, data, compact }: { doc: DocRecord; data: CourseDetail; co
         <Menu trigger={<span className="size-8 grid place-items-center rounded-lg text-muted opacity-0 group-hover:opacity-100 hover:bg-bg-2 cursor-pointer transition"><MoreHorizontal className="size-4" /></span>}>
           {(close) => (
             <>
-              <MenuItem icon={<Pencil className="size-4" />} onClick={() => { close(); const t = prompt("Rename", doc.title); if (t?.trim()) update.mutate({ title: t.trim() }); }}>Rename</MenuItem>
+              <MenuItem icon={<Pencil className="size-4" />} onClick={() => { close(); setTitle(doc.title); setEditing(true); }}>Rename</MenuItem>
+              {at > 0 && <MenuItem icon={<ArrowUp className="size-4" />} onClick={() => { close(); reorder.mutate(at - 1); }}>Move up</MenuItem>}
+              {at >= 0 && at < siblings.length - 1 && <MenuItem icon={<ArrowDown className="size-4" />} onClick={() => { close(); reorder.mutate(at + 1); }}>Move down</MenuItem>}
               {ROLE_ORDER.filter((r) => r !== doc.role).map((r) => {
                 const RI = ROLE_ICON[r];
                 return (
