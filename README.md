@@ -9,12 +9,14 @@ Catch up on a course from its slides alone. Open a lecture and read it slide by 
 What it does:
 
 - **Plain-language explanation** of every slide, with a TL;DR and a "safe to skip" flag for title, agenda and admin slides.
-- **Numbered pointers drawn on the slide** that link to the parts of the explanation that discuss them.
+- **Numbered pointers drawn on the slide** that link to the parts of the explanation that discuss them. Hover one (or tap it) to see what it points at right next to it; you can turn these popups off in Settings.
 - **Citations from your own material.** Add the course book or summaries and explanations quote them with page numbers. Click a citation to open that page with the passage highlighted.
 - **Lecture overview**: what the lecture covers, its key concepts, its parts, and which book pages go with it.
 - **Ask**: follow-up questions about any slide, answered with streaming.
 - **Google Drive import**: paste a public course folder link. The AI sorts lectures, readings and homework into sections, you review the plan, and it imports everything.
-- **Course dictionary**: key terms from every explanation are collected per course (Hebrew and English names merged). Hover a dotted term in any explanation to see its meaning and where it was taught.
+- **Course dictionary**: key terms from every explanation are collected per course (Hebrew and English names merged). Hover a dotted term in any explanation to see its meaning and where it was taught. Terms are written in the language of your explanations, and terms left in another language can be translated in one click.
+- **Your courses, organised your way**: rename, reorder and delete lectures and files, and change what kind of section each one is.
+- **Works on touchscreens and small windows**: swipe between slides, tap pointers and terms, and in a narrow window the slide sits above its explanation with the slide list in a drawer.
 - **Right-to-left aware**: Hebrew (or Arabic) explanations with English terms, code and math lay out correctly.
 - **Everything is saved locally.** Each slide is explained once and kept, so you never pay twice.
 
