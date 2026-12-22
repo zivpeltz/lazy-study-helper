@@ -1,6 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
+import { createPortal } from "react-dom";
 import { pageImage } from "../../lib/api";
-import { cx } from "../../lib/util";
+import { usePointerTips } from "../../lib/hooks";
+import { cx, textDir } from "../../lib/util";
 import { PageImage } from "../ui";
 import type { Pointer } from "../../../../shared/types";
 
@@ -25,6 +27,23 @@ export function SlideStage({ courseId, docId, page, aspect, pointers, active, sh
   const slideKey = `${docId}-${page}`;
   const [loadedKey, setLoadedKey] = useState<string | null>(null);
   const loaded = loadedKey === slideKey;
+  // The pointer under the mouse, and where the mouse is, for the popup beside it.
+  const [hover, setHover] = useState<{ n: number; x: number; y: number } | null>(null);
+  const [tips] = usePointerTips();
+  const hovered = hover && tips && showPointers && loaded ? pointers.find((p) => p.n === hover.n) : undefined;
+
+  const enter = (n: number) => (e: MouseEvent) => {
+    setHover({ n, x: e.clientX, y: e.clientY });
+    onPointer(n);
+  };
+  const move = (n: number) => (e: MouseEvent) => setHover({ n, x: e.clientX, y: e.clientY });
+  const leave = () => {
+    setHover(null);
+    onPointer(null);
+  };
+
+  // A new slide drops the popup of the old one.
+  useEffect(() => setHover(null), [slideKey]);
 
   useLayoutEffect(() => {
     const el = wrap.current;
@@ -74,8 +93,9 @@ export function SlideStage({ courseId, docId, page, aspect, pointers, active, sh
                 key={`${p.n}-${i}`}
                 className={cx("ptr-box animate-draw", active === p.n && "is-active", active !== null && active !== p.n && "opacity-30")}
                 style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, width: `${b.w * 100}%`, height: `${b.h * 100}%`, animationDelay: `${150 + (p.n - 1) * 110}ms` }}
-                onMouseEnter={() => onPointer(p.n)}
-                onMouseLeave={() => onPointer(null)}
+                onMouseEnter={enter(p.n)}
+                onMouseMove={move(p.n)}
+                onMouseLeave={leave}
                 onClick={() => onPointer(p.n, true)}
               />
             )),
@@ -89,16 +109,54 @@ export function SlideStage({ courseId, docId, page, aspect, pointers, active, sh
                 key={`badge-${p.n}`}
                 className={cx("ptr-badge animate-pop transition-[scale]", active === p.n && "scale-125")}
                 style={{ left: `${b.x * 100}%`, top: `${b.y * 100}%`, animationDelay: `${250 + (p.n - 1) * 110}ms` }}
-                onMouseEnter={() => onPointer(p.n)}
-                onMouseLeave={() => onPointer(null)}
+                onMouseEnter={enter(p.n)}
+                onMouseMove={move(p.n)}
+                onMouseLeave={leave}
                 onClick={() => onPointer(p.n, true)}
-                title={p.label}
+                aria-label={p.label}
               >
                 {p.n}
               </button>
             );
           })}
       </div>
+      {hovered && hover && <PointerTip pointer={hovered} x={hover.x} y={hover.y} />}
     </div>
+  );
+}
+
+/** What a pointer on the slide is, shown beside the mouse. */
+function PointerTip({ pointer, x, y }: { pointer: Pointer; x: number; y: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x + 16, top: y + 18 });
+
+  // Sit below-right of the cursor, flipping to the other side near the window's edges.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const { width, height } = el.getBoundingClientRect();
+    const gap = 16;
+    let left = x + gap;
+    let top = y + gap + 2;
+    if (left + width > window.innerWidth - 8) left = Math.max(8, x - gap - width);
+    if (top + height > window.innerHeight - 8) top = Math.max(8, y - gap - height);
+    setPos({ left, top });
+  }, [x, y, pointer.n]);
+
+  return createPortal(
+    <div
+      ref={ref}
+      role="tooltip"
+      className="fixed z-[80] pointer-events-none max-w-[300px] rounded-xl bg-surface border border-line shadow-pop px-3 py-2.5 flex gap-2.5"
+      style={pos}
+      dir={textDir(`${pointer.label} ${pointer.note}`)}
+    >
+      <span className="chip-ptr !m-0 shrink-0 mt-0.5">{pointer.n}</span>
+      <span className="min-w-0">
+        <span className="block text-[13.5px] font-semibold text-ink">{pointer.label}</span>
+        {pointer.note && <span className="block text-[13px] text-ink-2 mt-0.5">{pointer.note}</span>}
+      </span>
+    </div>,
+    document.body,
   );
 }

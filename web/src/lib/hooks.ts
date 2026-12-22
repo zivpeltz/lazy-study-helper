@@ -76,3 +76,8 @@ export function useLocalStorage<T>(key: string, initial: T): [T, (v: T) => void]
   };
   return [value, set];
 }
+
+/** Whether hovering a pointer on a slide pops up what it is beside the mouse. Set in Settings. */
+export function usePointerTips() {
+  return useLocalStorage("lsh-pointer-tips", true);
+}

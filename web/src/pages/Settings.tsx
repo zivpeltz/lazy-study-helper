@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, CheckCircle2, AlertCircle, Cpu, Gauge, Image as ImageIcon, Languages, FolderOpen, CloudDownload, ExternalLink, Zap, FileCog, Sparkles, Terminal, RefreshCw, Server, ArrowUpCircle } from "lucide-react";
+import { KeyRound, CheckCircle2, AlertCircle, Cpu, Gauge, Image as ImageIcon, Languages, FolderOpen, CloudDownload, ExternalLink, Zap, FileCog, Sparkles, Terminal, RefreshCw, Server, ArrowUpCircle, MousePointer2 } from "lucide-react";
 import { api } from "../lib/api";
-import { keys, useSettings } from "../lib/hooks";
+import { keys, usePointerTips, useSettings } from "../lib/hooks";
 import { LANGUAGES, cx } from "../lib/util";
 import { Badge, Button, Field, Input, Segmented, Select, Spinner } from "../components/ui";
 import { UpdatePanel } from "../components/UpdateCard";
@@ -348,6 +348,8 @@ export function Settings() {
         </div>
       </Card>
 
+      <ReadingCard />
+
       <Card icon={<CloudDownload className="size-5" />} title="Google Drive (optional)" desc="Public folders import without this. A Google API key with the Drive API enabled helps with very large folders.">
         <form
           className="flex gap-2"
@@ -386,6 +388,25 @@ export function Settings() {
         </dl>
       </Card>
     </div>
+  );
+}
+
+/** Preferences for the slide reader, kept on this computer. */
+function ReadingCard() {
+  const [tips, setTips] = usePointerTips();
+  return (
+    <Card icon={<MousePointer2 className="size-5" />} title="Reading">
+      <Field label="Pointer popups" hint="Hovering a numbered pointer on a slide shows what it is next to the mouse.">
+        <Segmented<string>
+          value={tips ? "on" : "off"}
+          onChange={(v) => setTips(v === "on")}
+          options={[
+            { value: "on", label: "On" },
+            { value: "off", label: "Off" },
+          ]}
+        />
+      </Field>
+    </Card>
   );
 }
 
