@@ -249,7 +249,7 @@ function ReaderInner() {
   };
 
   if (docQ.isLoading || courseQ.isLoading) return <div className="h-full grid place-items-center"><Spinner /></div>;
-  if (!doc || !courseQ.data) return <EmptyState icon={<Compass className="size-7" />} title="Document not found" action={<Link to={`/c/${courseId}`}><Button>Back to course</Button></Link>} />;
+  if (!doc || !courseQ.data) return <EmptyState mascot="confused" title="Document not found" action={<Link to={`/c/${courseId}`}><Button>Back to course</Button></Link>} />;
 
   const course = courseQ.data.course;
   const section = course.sections.find((s) => s.id === doc.sectionId);

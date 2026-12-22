@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, CloudDownload, FolderOpen, BookOpen, Presentation, Sparkles, MoreHorizontal, Trash2, GraduationCap } from "lucide-react";
+import { Plus, CloudDownload, FolderOpen, BookOpen, Presentation, Sparkles, MoreHorizontal, Trash2 } from "lucide-react";
 import { api } from "../lib/api";
 import { keys } from "../lib/hooks";
 import { courseByline, cx, hueStyle, pct, plural, timeAgo, LANGUAGES } from "../lib/util";
@@ -75,7 +75,7 @@ export function Library() {
 function Welcome({ onCreate }: { onCreate: () => void }) {
   return (
     <div className="rounded-[28px] border border-line bg-surface shadow-card overflow-hidden">
-      <EmptyState icon={<GraduationCap className="size-7" />} title="Behind on a course? Let's fix that.">
+      <EmptyState mascot="sleepy" title="Behind on a course? Let's fix that.">
         Add the lecture slides and the AI explains every slide next to it: what it means, what to look at, and where the book covers it.
       </EmptyState>
       <div className="grid sm:grid-cols-2 gap-4 px-6 pb-8 max-w-3xl mx-auto">

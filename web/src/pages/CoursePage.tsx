@@ -22,7 +22,6 @@ import {
   CloudDownload,
   Library as LibraryIcon,
   Wand2,
-  FileQuestion,
   Download,
   Upload,
   Brain,
@@ -70,7 +69,7 @@ export function CoursePage() {
   }, [params, data, setParams]);
 
   if (isLoading) return <div className="grid place-items-center py-24"><Spinner /></div>;
-  if (error || !data) return <EmptyState icon={<FileQuestion className="size-7" />} title="Course not found" action={<Link to="/"><Button>Back to courses</Button></Link>} />;
+  if (error || !data) return <EmptyState mascot="confused" title="Course not found" action={<Link to="/"><Button>Back to courses</Button></Link>} />;
 
   const { course, docs } = data;
   const courseWide = docs.filter((d) => d.sectionId === null);

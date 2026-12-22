@@ -456,3 +456,11 @@ body {
   color: var(--accent-ink);
   outline: none;
 }
+
+/* The mascot's z's drift up and fade while it sleeps. */
+.mascot-z { animation: mascot-z 3.2s ease-in-out infinite; }
+@keyframes mascot-z {
+  0%, 100% { transform: translateY(0); opacity: 1; }
+  50% { transform: translateY(-2px); opacity: .55; }
+}
+@media (prefers-reduced-motion: reduce) { .mascot-z { animation: none; } }

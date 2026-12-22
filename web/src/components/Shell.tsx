@@ -7,15 +7,12 @@ import { cx, money } from "../lib/util";
 import { IconButton, Menu, MenuItem, ProgressBar } from "./ui";
 import { UsageMeter } from "./UsageMeter";
 import { UpdateBadge } from "./UpdateCard";
+import { Mascot } from "./Mascot";
 
 export function Logo({ small }: { small?: boolean }) {
   return (
     <Link to="/" className="flex items-center gap-2.5 group">
-      <img
-        src="/logo.svg"
-        alt=""
-        className={cx("rounded-[10px] shadow-card transition-transform group-hover:-rotate-6", small ? "size-8" : "size-9")}
-      />
+      <Mascot className={cx("shrink-0 transition-transform group-hover:-rotate-6", small ? "size-8" : "size-9")} />
       <div className="leading-none">
         <div className={cx("font-display font-semibold tracking-tight", small ? "text-[15px]" : "text-[17px]")}>Lazy Study Helper</div>
         {!small && <div className="text-[11px] text-muted mt-1">catch up on any course</div>}

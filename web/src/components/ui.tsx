@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type ButtonHTMLAttributes, type InputHTMLAttributes } from "react";
 import { createPortal } from "react-dom";
 import { Loader2, X, UploadCloud, ImageOff, RotateCw } from "lucide-react";
+import { Mascot, type MascotMood } from "./Mascot";
 import { cx } from "../lib/util";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "soft";
@@ -260,10 +261,15 @@ export function Dropzone({
   );
 }
 
-export function EmptyState({ icon, title, children, action }: { icon: ReactNode; title: string; children?: ReactNode; action?: ReactNode }) {
+/** `mascot` shows the app's mascot in that mood in place of the icon. */
+export function EmptyState({ icon, mascot, title, children, action }: { icon?: ReactNode; mascot?: MascotMood; title: string; children?: ReactNode; action?: ReactNode }) {
   return (
     <div className="text-center py-14 px-6">
-      <div className="mx-auto mb-4 size-14 rounded-2xl grid place-items-center bg-accent-soft text-accent-ink">{icon}</div>
+      {mascot ? (
+        <Mascot mood={mascot} className="mx-auto mb-3 size-24" />
+      ) : (
+        <div className="mx-auto mb-4 size-14 rounded-2xl grid place-items-center bg-accent-soft text-accent-ink">{icon}</div>
+      )}
       <h3 className="font-display text-xl font-semibold">{title}</h3>
       {children && <div className="mt-2 text-sm text-muted max-w-md mx-auto">{children}</div>}
       {action && <div className="mt-5 flex justify-center gap-2">{action}</div>}
