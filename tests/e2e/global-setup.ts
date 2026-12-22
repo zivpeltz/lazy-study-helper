@@ -13,6 +13,8 @@ export interface E2EState {
   readerUrl: string;
   /** A reading (the sample textbook chapter), opened in the document view. */
   readingUrl: string;
+  /** A second course, for tests that change its dictionary. */
+  dictionaryCourseId: string;
 }
 
 const api = `http://localhost:${E2E_PORT}/api`;
@@ -33,12 +35,15 @@ export default async function globalSetup(_: FullConfig) {
   const sample = path.resolve(".e2e/sample");
   execFileSync("npx", ["tsx", "scripts/make-sample.ts", sample], { stdio: "ignore" });
 
+  // The AI counts as connected only with a key; with LSH_MOCK_AI=1 the fake model answers anyway.
+  await call("PUT", "/settings", { provider: "api", anthropicApiKey: "e2e-fake-key" });
+
   const course = await call<{ id: string }>("POST", "/courses", { name: "ML" });
-  const upload = async (name: string, role: string) => {
+  const upload = async (name: string, role: string, courseId = course.id) => {
     const form = new FormData();
     form.set("role", role);
     form.append("files", new Blob([fs.readFileSync(path.join(sample, name))], { type: "application/pdf" }), name);
-    const up = await call<{ added: { doc: { id: string }; job: { id: string } }[] }>("POST", `/courses/${course.id}/docs`, form);
+    const up = await call<{ added: { doc: { id: string }; job: { id: string } }[] }>("POST", `/courses/${courseId}/docs`, form);
     const { doc, job } = up.added[0];
     for (let i = 0; ; i++) {
       const j = await call<{ status: string; error?: string }>("GET", `/jobs/${job.id}`);
@@ -53,11 +58,16 @@ export default async function globalSetup(_: FullConfig) {
   const reading = await upload("Textbook - Chapter 4 Optimization.pdf", "reading");
   await call("POST", `/courses/${course.id}/docs/${doc.id}/explanations/3`, {});
 
+  const dict = await call<{ id: string }>("POST", "/courses", { name: "Dictionary" });
+  const dictDoc = await upload("Lecture 3 - Gradient Descent.pdf", "slides", dict.id);
+  await call("POST", `/courses/${dict.id}/docs/${dictDoc.id}/explanations/3`, {});
+
   const state: E2EState = {
     courseId: course.id,
     docId: doc.id,
     readerUrl: `/c/${course.id}/d/${doc.id}?p=3`,
     readingUrl: `/c/${course.id}/d/${reading.id}`,
+    dictionaryCourseId: dict.id,
   };
   fs.writeFileSync(STATE_FILE, JSON.stringify(state));
 }
