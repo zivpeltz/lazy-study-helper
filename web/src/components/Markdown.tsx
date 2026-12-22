@@ -1,4 +1,4 @@
-import { memo, useMemo, type ReactNode } from "react";
+import { memo, useMemo, useRef, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -53,11 +53,29 @@ function MarkdownImpl({ children, className, dir, activePointer, onPointer, onCi
   const glossary = useGlossaryCtx();
   const matcher = noTerms ? null : (glossary?.matcher ?? null);
   const remarkPlugins = useMemo(() => [remarkGfm, remarkMath, remarkTerms(matcher)], [matcher]);
+  // The components below are made once. New ones on every render would be new component types,
+  // so React would rebuild the whole text each time the page re-renders, and close an open term
+  // card or lose a hovered chip. They read the current props from here instead.
+  const live = useRef({ activePointer, onPointer, onCitation, citationLabel });
+  live.current = { activePointer, onPointer, onCitation, citationLabel };
+  const components = useMemo<Components>(() => makeComponents(live), []);
+  return (
+    <div className={cx("prose-study", className)} dir={dir ?? textDir(children)}>
+      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }]]} components={components}>
+        {prepare(children)}
+      </ReactMarkdown>
+    </div>
+  );
+}
+
+type Live = Pick<Props, "activePointer" | "onPointer" | "onCitation" | "citationLabel">;
+
+function makeComponents(live: { current: Live }): Components {
   const block =
     (Tag: "p" | "li" | "h1" | "h2" | "h3" | "h4" | "blockquote" | "td" | "th") =>
     ({ node, children }: { node?: Element; children?: ReactNode }) => <Tag dir={blockDir(node)}>{children}</Tag>;
 
-  const components: Components = {
+  return {
     p: block("p"),
     li: block("li"),
     h1: block("h1"),
@@ -70,6 +88,7 @@ function MarkdownImpl({ children, className, dir, activePointer, onPointer, onCi
     a: ({ href, children }) => {
       const term = href?.match(/^#term-(.+)$/);
       if (term) return <TermLink id={term[1]}>{children}</TermLink>;
+      const { activePointer, onPointer, onCitation, citationLabel } = live.current;
       const ptr = href?.match(/^#ptr-(\d+)$/);
       if (ptr) {
         const n = Number(ptr[1]);
@@ -102,13 +121,6 @@ function MarkdownImpl({ children, className, dir, activePointer, onPointer, onCi
       );
     },
   };
-  return (
-    <div className={cx("prose-study", className)} dir={dir ?? textDir(children)}>
-      <ReactMarkdown remarkPlugins={remarkPlugins} rehypePlugins={[[rehypeKatex, { throwOnError: false, strict: false }]]} components={components}>
-        {prepare(children)}
-      </ReactMarkdown>
-    </div>
-  );
 }
 
 export const Markdown = memo(MarkdownImpl);
