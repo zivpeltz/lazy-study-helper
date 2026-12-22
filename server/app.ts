@@ -28,7 +28,9 @@ export function createApp() {
   // The built UI (npm start). In development Vite serves it and proxies /api here.
   if (fs.existsSync(WEB_DIST)) {
     app.use(express.static(WEB_DIST, { index: false, maxAge: "1h" }));
-    app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile(path.join(WEB_DIST, "index.html")));
+    // With `root`, only the part after it is checked for dot folders: an AppImage runs from
+    // /tmp/.mount_…, and a full path through that folder would be refused as "Not Found".
+    app.get(/^(?!\/api\/).*/, (_req, res) => res.sendFile("index.html", { root: WEB_DIST }));
   }
 
   app.use((err: Error & { status?: number }, _req: Request, res: Response, _next: NextFunction) => {
