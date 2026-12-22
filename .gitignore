@@ -9,6 +9,7 @@ dist/
 settings.json
 .lazy-study-helper/
 sample/
+.e2e/
 *.pem
 *.key
 

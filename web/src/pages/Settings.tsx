@@ -373,7 +373,7 @@ export function Settings() {
         <dl className="grid gap-3 text-sm">
           <div className="flex items-center gap-3">
             <dt className="w-40 text-muted">Library folder</dt>
-            <dd><code className="text-[12.5px] bg-bg-2 px-2 py-1 rounded-lg">{s.dataDir}</code></dd>
+            <dd className="min-w-0"><code className="text-[12.5px] bg-bg-2 px-2 py-1 rounded-lg break-all">{s.dataDir}</code></dd>
           </div>
           <div className="flex items-center gap-3">
             <dt className="w-40 text-muted flex items-center gap-1.5"><FileCog className="size-4" /> PowerPoint / Word</dt>

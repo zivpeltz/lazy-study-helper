@@ -5,6 +5,8 @@
 @import "@fontsource-variable/heebo";
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Screens that can't hover (touch): show what a mouse would reveal by hovering. */
+@custom-variant touch (@media (hover: none));
 
 :root {
   --hue: 262;
@@ -74,6 +76,22 @@ html,
 body,
 #root {
   height: 100%;
+}
+
+/* With viewport-fit=cover the page reaches under an iPad's status bar and home indicator (and
+   around a phone's notch); keep the app inside the safe area. These are 0 on a computer. */
+#root {
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* Safari zooms the page into any text field under 16 px when it's tapped. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]),
+  textarea,
+  select {
+    font-size: max(16px, 1em);
+  }
 }
 
 body {
@@ -213,6 +231,16 @@ body {
   z-index: 6;
   cursor: pointer;
   border: 2px solid white;
+}
+
+/* On touch screens a badge is easy to hit: at least 40 px around its center. */
+@media (pointer: coarse) {
+  .ptr-badge::before {
+    content: "";
+    position: absolute;
+    inset: -10px; /* 24.8 px badge - 2 x 2 px border + 2 x 10 px = 40.8 px */
+    border-radius: 999px;
+  }
 }
 
 .chip-ptr,

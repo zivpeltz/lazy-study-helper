@@ -77,6 +77,18 @@ export function useLocalStorage<T>(key: string, initial: T): [T, (v: T) => void]
   return [value, set];
 }
 
+/** The window's size in CSS pixels, kept current. */
+export function useWindowSize() {
+  const read = () => ({ w: window.innerWidth, h: window.innerHeight });
+  const [size, setSize] = useState(read);
+  useEffect(() => {
+    const on = () => setSize(read());
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return size;
+}
+
 /** Whether hovering a pointer on a slide pops up what it is beside the mouse. Set in Settings. */
 export function usePointerTips() {
   return useLocalStorage("lsh-pointer-tips", true);

@@ -17,14 +17,15 @@ import {
   RotateCw,
   BookA,
   NotebookPen,
+  MoreHorizontal,
 } from "lucide-react";
 import { api, pageImage, type ExplainedList } from "../lib/api";
-import { keys, useJobs, useLocalStorage, useSettings } from "../lib/hooks";
+import { keys, useJobs, useLocalStorage, useSettings, useWindowSize } from "../lib/hooks";
 import { cx, hueStyle, money, pct } from "../lib/util";
-import { Button, IconButton, Kbd, Modal, PageImage, ProgressBar, Spinner, EmptyState } from "../components/ui";
+import { Button, IconButton, Kbd, Menu, MenuItem, Modal, PageImage, ProgressBar, Spinner, EmptyState } from "../components/ui";
 import { UsageMeter, usageKey } from "../components/UsageMeter";
 import { GlossaryList, GlossaryProvider, useGlossaryCtx } from "../components/glossary";
-import { JobsTray, ThemeToggle } from "../components/Shell";
+import { JobsTray, ThemeMenuItem, ThemeToggle } from "../components/Shell";
 import { SlideStage } from "../components/reader/SlideStage";
 import { ExplainPanel } from "../components/reader/ExplainPanel";
 import { ChatPanel } from "../components/reader/ChatPanel";
@@ -102,6 +103,11 @@ export function Reader() {
   );
 }
 
+/** Below this window width the reader stacks the slide over the panel. */
+const NARROW = 1000;
+/** The thumbnail column's width. */
+const RAIL_W = 168;
+
 function ReaderInner() {
   const { courseId = "", docId = "" } = useParams();
   const [params, setParams] = useSearchParams();
@@ -135,6 +141,11 @@ function ReaderInner() {
   const [autoExplain, setAutoExplain] = useLocalStorage("lsh-auto", true);
   const [showPointers, setShowPointers] = useLocalStorage("lsh-pointers", true);
   const [panelW, setPanelW] = useLocalStorage("lsh-panel-w", 460);
+  // Below NARROW px wide (iPad portrait, Split View, a narrow window) the slide sits on top at full
+  // width and the panel below it; the thumbnails become a drawer that starts closed.
+  const win = useWindowSize();
+  const narrow = win.w < NARROW;
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [hover, setHover] = useState<number | null>(null);
   const [pinned, setPinned] = useState<number | null>(null);
   const [material, setMaterial] = useState<MaterialTarget | null>(null);
@@ -219,23 +230,23 @@ function ReaderInner() {
   }, []);
 
   // Resizable panel
+  // Pointer events, so a finger or a pen drags it as well as a mouse. The handle captures the
+  // pointer, so the drag continues when it leaves the handle.
   const dragging = useRef(false);
-  useEffect(() => {
-    const move = (e: MouseEvent) => {
-      if (!dragging.current) return;
-      setPanelW(Math.min(760, Math.max(340, window.innerWidth - e.clientX)));
-    };
-    const up = () => {
+  const dragHandlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      dragging.current = true;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      document.body.style.cursor = "col-resize";
+    },
+    onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+      if (dragging.current) setPanelW(Math.min(760, Math.max(340, window.innerWidth - e.clientX)));
+    },
+    onPointerUp: () => {
       dragging.current = false;
       document.body.style.cursor = "";
-    };
-    window.addEventListener("mousemove", move);
-    window.addEventListener("mouseup", up);
-    return () => {
-      window.removeEventListener("mousemove", move);
-      window.removeEventListener("mouseup", up);
-    };
-  }, [setPanelW]);
+    },
+  };
 
   if (docQ.isLoading || courseQ.isLoading) return <div className="h-full grid place-items-center"><Spinner /></div>;
   if (!doc || !courseQ.data) return <EmptyState icon={<Compass className="size-7" />} title="Document not found" action={<Link to={`/c/${courseId}`}><Button>Back to course</Button></Link>} />;
@@ -266,16 +277,49 @@ function ReaderInner() {
   const perSlide = listQ.data?.stats.avgCost ?? estimatePerSlide(settings?.model ?? "", settings?.imageDetail ?? "standard");
   const viewed = new Set(docQ.data!.progress?.viewed ?? []);
 
+  const thumbs = Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => {
+    const ex = explainedPages.get(n);
+    return (
+      <Thumb
+        key={n}
+        n={n}
+        active={n === page}
+        src={pageImage(courseId, docId, n, 320)}
+        aspect={aspect}
+        explained={Boolean(ex)}
+        skippable={ex?.importance === "skippable"}
+        generating={generating.has(n)}
+        viewed={viewed.has(n)}
+        onClick={() => {
+          go(n);
+          setDrawerOpen(false);
+        }}
+      />
+    );
+  });
+  const rail = railOpen && !narrow;
+  const stagePad = narrow ? 12 : win.w < 1280 ? 20 : 32;
+  // Narrow: the stage is as tall as a full-width slide needs, up to 60% of the window.
+  const stageH = Math.min((win.w - 2 * stagePad) / aspect + 2 * stagePad, win.h * 0.6);
+  // Wide: the saved panel width, capped so the slide keeps at least half the window.
+  const panelWidth = Math.max(320, Math.min(panelW, win.w - (rail ? RAIL_W : 0) - 2 * stagePad - win.w / 2));
+
   return (
     <div style={hueStyle(course.hue)} className="h-full flex flex-col bg-bg">
       {/* Top bar */}
-      <header className="relative z-30 h-14 shrink-0 flex items-center gap-3 px-3 border-b border-line bg-surface/80 backdrop-blur-xl">
+      <header className={cx("relative z-30 h-14 shrink-0 flex items-center px-3 border-b border-line bg-surface/80 backdrop-blur-xl", narrow ? "gap-1.5" : "gap-3")}>
         <Link to={`/c/${courseId}`} className="size-9 grid place-items-center rounded-xl text-ink-2 hover:bg-bg-2" title="Back to course">
           <ArrowLeft className="size-[18px]" />
         </Link>
-        <IconButton label={railOpen ? "Hide slides" : "Show slides"} onClick={() => setRailOpen(!railOpen)}>
-          {railOpen ? <PanelLeftClose className="size-[18px]" /> : <PanelLeftOpen className="size-[18px]" />}
-        </IconButton>
+        {narrow ? (
+          <IconButton label="Show slides" onClick={() => setDrawerOpen(true)}>
+            <PanelLeftOpen className="size-[18px]" />
+          </IconButton>
+        ) : (
+          <IconButton label={railOpen ? "Hide slides" : "Show slides"} onClick={() => setRailOpen(!railOpen)}>
+            {railOpen ? <PanelLeftClose className="size-[18px]" /> : <PanelLeftOpen className="size-[18px]" />}
+          </IconButton>
+        )}
         <div className="min-w-0 leading-tight">
           <div className="text-[11.5px] text-muted truncate" dir="auto">
             {course.name}
@@ -284,25 +328,48 @@ function ReaderInner() {
           <div className="text-[14.5px] font-semibold truncate" dir="auto">{doc.title}</div>
         </div>
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className={cx("ml-auto shrink-0 flex items-center", narrow ? "gap-1" : "gap-2")}>
           {deckJob?.status === "running" ? (
             <div className="flex items-center gap-2.5 h-9 pl-3 pr-2 rounded-xl bg-accent-soft text-accent-ink text-[13px] font-medium">
               <Sparkles className="size-4 animate-pulse" />
-              <span className="tabular-nums">{deckJob.message}</span>
-              <ProgressBar className="w-20" value={pct(deckJob.done, deckJob.total)} />
+              <span className="tabular-nums">{narrow ? `${deckJob.done}/${deckJob.total}` : deckJob.message}</span>
+              {!narrow && <ProgressBar className="w-20" value={pct(deckJob.done, deckJob.total)} />}
               <button className="text-[11px] opacity-70 hover:opacity-100 px-1" onClick={() => api.cancelJob(deckJob.id).then(() => listQ.refetch())}>
                 Stop
               </button>
             </div>
           ) : remaining > 0 ? (
-            <Button size="sm" variant="soft" icon={<Wand2 className="size-4" />} disabled={!hasKey} onClick={() => setConfirmAll(true)}>
-              Explain all <span className="opacity-70 font-normal">({remaining})</span>
+            <Button size="sm" variant="soft" icon={<Wand2 className="size-4" />} disabled={!hasKey} onClick={() => setConfirmAll(true)} title={narrow ? `Explain all (${remaining})` : undefined}>
+              {narrow ? <span className="font-normal">{remaining}</span> : <>Explain all <span className="opacity-70 font-normal">({remaining})</span></>}
             </Button>
           ) : (
-            <span className="inline-flex items-center gap-1.5 text-[13px] text-good font-medium px-2">
-              <Check className="size-4" /> All explained
+            <span className="inline-flex items-center gap-1.5 text-[13px] text-good font-medium px-2" title="All explained">
+              <Check className="size-4" /> {!narrow && "All explained"}
             </span>
           )}
+          {narrow ? (
+            <>
+              <UsageMeter compact />
+              <JobsTray />
+              <Menu trigger={<span role="button" aria-label="More" className="size-9 grid place-items-center rounded-xl text-ink-2 hover:bg-bg-2 cursor-pointer"><MoreHorizontal className="size-[18px]" /></span>}>
+                {(close) => (
+                  <>
+                    <MenuItem icon={<Zap className={cx("size-4", autoExplain && hasKey && "fill-current text-accent-ink")} />} onClick={() => (close(), setAutoExplain(!autoExplain))}>
+                      {autoExplain ? "Auto explain: on" : "Auto explain: off"}
+                    </MenuItem>
+                    <MenuItem icon={<Crosshair className="size-4" />} onClick={() => (close(), setShowPointers(!showPointers))}>
+                      {showPointers ? "Hide pointers" : "Show pointers"}
+                    </MenuItem>
+                    <MenuItem icon={<RotateCw className="size-4" />} onClick={() => (close(), window.location.reload())}>
+                      Reload
+                    </MenuItem>
+                    <ThemeMenuItem close={close} />
+                  </>
+                )}
+              </Menu>
+            </>
+          ) : (
+            <>
           <button
             onClick={() => setAutoExplain(!autoExplain)}
             title="Explain slides automatically as you read (and a few ahead)"
@@ -322,37 +389,31 @@ function ReaderInner() {
             <RotateCw className="size-[17px]" />
           </IconButton>
           <ThemeToggle />
+            </>
+          )}
         </div>
       </header>
       <DeckProgress page={page} total={pageCount} viewed={viewed.size} explained={explainedPages.size} />
 
-      <div className="flex-1 flex min-h-0">
-        {/* Thumbnails */}
-        {railOpen && (
-          <nav className="w-[168px] shrink-0 border-r border-line overflow-y-auto py-3 px-3 space-y-2.5 bg-bg-2/40">
-            {Array.from({ length: pageCount }, (_, i) => i + 1).map((n) => {
-              const ex = explainedPages.get(n);
-              return (
-                <Thumb
-                  key={n}
-                  n={n}
-                  active={n === page}
-                  src={pageImage(courseId, docId, n, 320)}
-                  aspect={aspect}
-                  explained={Boolean(ex)}
-                  skippable={ex?.importance === "skippable"}
-                  generating={generating.has(n)}
-                  viewed={viewed.has(n)}
-                  onClick={() => go(n)}
-                />
-              );
-            })}
+      <div className={cx("flex-1 flex min-h-0", narrow && "flex-col")}>
+        {/* Thumbnails: a column beside the slide, or a drawer on narrow screens */}
+        {rail && (
+          <nav className="shrink-0 border-r border-line overflow-y-auto py-3 px-3 space-y-2.5 bg-bg-2/40" style={{ width: RAIL_W }}>
+            {thumbs}
           </nav>
+        )}
+        {narrow && drawerOpen && (
+          <div className="fixed inset-0 z-40">
+            <div className="absolute inset-0 bg-[oklch(0.15_0.02_265/0.45)] animate-[rise_.15s_both]" onClick={() => setDrawerOpen(false)} />
+            <nav aria-label="Slides" className="absolute inset-y-0 left-0 overflow-y-auto py-3 px-3 space-y-2.5 bg-surface border-r border-line shadow-pop" style={{ width: Math.min(220, win.w * 0.7) }}>
+              {thumbs}
+            </nav>
+          </div>
         )}
 
         {/* Stage */}
-        <main className="flex-1 min-w-0 flex flex-col">
-          <div className="flex-1 min-h-0 p-5 sm:p-8">
+        <main className={cx("min-w-0 flex flex-col", narrow ? "shrink-0" : "flex-1")} style={narrow ? { height: stageH + 56 } : undefined}>
+          <div className="flex-1 min-h-0" style={{ padding: stagePad }}>
             <SlideStage
               courseId={courseId}
               docId={docId}
@@ -362,6 +423,7 @@ function ReaderInner() {
               active={active}
               showPointers={showPointers}
               onPointer={onPointer}
+              onSwipe={(step) => go(page + step)}
             />
           </div>
           <div className="shrink-0 h-14 flex items-center justify-center gap-3 border-t border-line/60">
@@ -393,14 +455,23 @@ function ReaderInner() {
         </main>
 
         {/* Side panel */}
-        <aside className="relative shrink-0 border-l border-line bg-surface flex flex-col" style={{ width: panelW }}>
-          <div
-            className="absolute -left-1 top-0 bottom-0 w-2 cursor-col-resize z-10 hover:bg-accent/20 transition"
-            onMouseDown={() => {
-              dragging.current = true;
-              document.body.style.cursor = "col-resize";
-            }}
-          />
+        <aside
+          className={cx("relative bg-surface flex flex-col", narrow ? "flex-1 min-h-0 border-t border-line" : "shrink-0 border-l border-line")}
+          style={narrow ? undefined : { width: panelWidth }}
+        >
+          {!narrow && (
+            // 24 px to grab, drawn as the same 8 px strip as before.
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize panel"
+              className="group absolute -left-3 top-0 bottom-0 w-6 cursor-col-resize z-10 touch-none"
+              {...dragHandlers}
+              onPointerCancel={dragHandlers.onPointerUp}
+            >
+              <div className="absolute inset-y-0 left-2 w-2 group-hover:bg-accent/20 transition" />
+            </div>
+          )}
           <div className="shrink-0 flex items-center gap-1 p-2 border-b border-line">
             {(
               [
@@ -540,7 +611,7 @@ function Thumb(p: {
     if (p.active) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }, [p.active]);
   return (
-    <button ref={ref} onClick={p.onClick} className="group block w-full text-left">
+    <button ref={ref} onClick={p.onClick} aria-label={`Slide ${p.n}`} className="group block w-full text-left">
       <div
         className={cx(
           "relative rounded-lg overflow-hidden bg-white ring-1 transition-all",

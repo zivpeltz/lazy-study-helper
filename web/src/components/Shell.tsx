@@ -1,10 +1,10 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Link, NavLink } from "react-router-dom";
-import { Moon, Sun, Settings, CloudDownload, Library, Activity, X, KeyRound, CheckCircle2, AlertCircle } from "lucide-react";
+import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Moon, Sun, Settings, CloudDownload, Library, Activity, X, KeyRound, CheckCircle2, AlertCircle, Menu as MenuIcon } from "lucide-react";
 import { useJobs, useSettings } from "../lib/hooks";
 import { api } from "../lib/api";
 import { cx, money } from "../lib/util";
-import { IconButton, ProgressBar } from "./ui";
+import { IconButton, Menu, MenuItem, ProgressBar } from "./ui";
 import { UsageMeter } from "./UsageMeter";
 import { UpdateBadge } from "./UpdateCard";
 
@@ -24,16 +24,30 @@ export function Logo({ small }: { small?: boolean }) {
   );
 }
 
+const isDark = () => document.documentElement.classList.contains("dark");
+function setDarkMode(dark: boolean) {
+  document.documentElement.classList.toggle("dark", dark);
+  localStorage.setItem("lsh-theme", dark ? "dark" : "light");
+}
+
 export function ThemeToggle() {
-  const [dark, setDark] = useState(() => document.documentElement.classList.contains("dark"));
-  useEffect(() => {
-    document.documentElement.classList.toggle("dark", dark);
-    localStorage.setItem("lsh-theme", dark ? "dark" : "light");
-  }, [dark]);
+  const [dark, setDark] = useState(isDark);
+  // As before: showing the button saves the theme in use, so it stays put if the system's changes.
+  useEffect(() => setDarkMode(isDark()), []);
   return (
-    <IconButton label={dark ? "Light mode" : "Dark mode"} onClick={() => setDark((d) => !d)}>
+    <IconButton label={dark ? "Light mode" : "Dark mode"} onClick={() => (setDarkMode(!dark), setDark(!dark))}>
       {dark ? <Sun className="size-[18px]" /> : <Moon className="size-[18px]" />}
     </IconButton>
+  );
+}
+
+/** The theme switch as an item of a menu, for headers too narrow for the button. */
+export function ThemeMenuItem({ close }: { close: () => void }) {
+  const dark = isDark();
+  return (
+    <MenuItem icon={dark ? <Sun className="size-4" /> : <Moon className="size-4" />} onClick={() => (close(), setDarkMode(!dark))}>
+      {dark ? "Light mode" : "Dark mode"}
+    </MenuItem>
   );
 }
 
@@ -115,11 +129,12 @@ export function KeyBanner() {
 }
 
 export function Shell({ children }: { children: ReactNode }) {
+  const go = useNavigate();
   const nav = ({ isActive }: { isActive: boolean }) =>
     cx("h-9 px-3 rounded-xl flex items-center gap-2 text-[13.5px] font-medium transition-colors", isActive ? "bg-bg-2 text-ink" : "text-muted hover:text-ink hover:bg-bg-2");
   return (
     <div className="min-h-full bg-grain">
-      <header className="sticky top-0 z-30 backdrop-blur-xl bg-[color-mix(in_oklch,var(--bg)_82%,transparent)] border-b border-line">
+      <header className="sticky top-[env(safe-area-inset-top)] z-30 backdrop-blur-xl bg-[color-mix(in_oklch,var(--bg)_82%,transparent)] border-b border-line">
         <div className="mx-auto max-w-6xl px-6 h-16 flex items-center gap-4">
           <Logo />
           <nav className="ml-6 hidden md:flex items-center gap-1">
@@ -131,6 +146,17 @@ export function Shell({ children }: { children: ReactNode }) {
             </NavLink>
           </nav>
           <div className="ml-auto flex items-center gap-1">
+            {/* The links above are hidden on narrow screens: reach them from here. */}
+            <div className="md:hidden">
+              <Menu trigger={<span className="size-9 grid place-items-center rounded-xl text-ink-2 hover:bg-bg-2 cursor-pointer" aria-label="Menu" role="button"><MenuIcon className="size-[18px]" /></span>}>
+                {(close) => (
+                  <>
+                    <MenuItem icon={<Library className="size-4" />} onClick={() => (close(), go("/"))}>Courses</MenuItem>
+                    <MenuItem icon={<CloudDownload className="size-4" />} onClick={() => (close(), go("/import"))}>Import from Drive</MenuItem>
+                  </>
+                )}
+              </Menu>
+            </div>
             <UpdateBadge />
             <UsageMeter />
             <JobsTray />

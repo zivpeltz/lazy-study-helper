@@ -185,7 +185,7 @@ export function ExplainPanel(p: Props) {
                     <span className="chip-cite !m-0">{c.n}</span>
                     <span className="font-semibold text-ink-2 truncate" dir="auto">{c.docTitle}</span>
                     <span className="shrink-0">· p.{c.page === c.pageEnd ? c.page : `${c.page}–${c.pageEnd}`}</span>
-                    <span className="ml-auto text-accent-ink opacity-0 group-hover:opacity-100 transition shrink-0">Open →</span>
+                    <span className="ml-auto text-accent-ink opacity-0 group-hover:opacity-100 touch:opacity-100 transition shrink-0">Open →</span>
                   </div>
                   {c.heading && <div className="text-[11.5px] text-muted mt-1 truncate" dir={textDir(c.heading)}>{c.heading}</div>}
                   <div className="mt-2 flex gap-2 text-[13px]" dir={textDir(c.quote)}>

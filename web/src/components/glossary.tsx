@@ -170,6 +170,23 @@ export function TermLink({ id, children }: { id: string; children: ReactNode }) 
     timer.current = window.setTimeout(() => setOpen(false), 160);
   };
   useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  // A mouse opens the card by hovering; a finger or pen by tapping, and a tap anywhere else closes
+  // it. A tap also sends the browser's imitation mouse and focus events: those must not open the
+  // card on a timer, or the tap's click would close it again right away.
+  const via = useRef<"mouse" | "touch" | "key">("key");
+  const pressing = useRef(false);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open || via.current !== "touch") return;
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Node;
+      if (!anchor.current?.contains(t) && !card.current?.contains(t)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [open]);
+
   if (!entry || !ctx) return <>{children}</>;
   return (
     <>
@@ -177,20 +194,54 @@ export function TermLink({ id, children }: { id: string; children: ReactNode }) 
         ref={anchor}
         className="term-link"
         tabIndex={0}
-        onMouseEnter={show}
-        onMouseLeave={hide}
-        onFocus={show}
-        onBlur={hide}
-        onClick={() => setOpen((o) => !o)}
+        onPointerDown={(e) => {
+          via.current = e.pointerType === "mouse" ? "mouse" : "touch";
+          pressing.current = true;
+        }}
+        onPointerCancel={() => (pressing.current = false)}
+        onPointerEnter={(e) => {
+          if (e.pointerType !== "mouse") return;
+          via.current = "mouse";
+          show();
+        }}
+        onPointerLeave={(e) => e.pointerType === "mouse" && hide()}
+        onFocus={() => {
+          // Focus from a click or tap is handled by the click; only the keyboard opens it here.
+          if (pressing.current) return;
+          via.current = "key";
+          show();
+        }}
+        onBlur={() => via.current !== "touch" && hide()}
+        onClick={() => {
+          pressing.current = false;
+          window.clearTimeout(timer.current);
+          setOpen((o) => !o);
+        }}
       >
         {children}
       </span>
-      {open && anchor.current && <TermCard entry={entry} ctx={ctx} anchor={anchor.current} onEnter={show} onLeave={hide} />}
+      {open && anchor.current && (
+        <TermCard ref={card} entry={entry} ctx={ctx} anchor={anchor.current} onEnter={() => via.current === "mouse" && show()} onLeave={() => via.current === "mouse" && hide()} />
+      )}
     </>
   );
 }
 
-function TermCard({ entry, ctx, anchor, onEnter, onLeave }: { entry: GlossaryEntry; ctx: GlossaryCtx; anchor: HTMLElement; onEnter: () => void; onLeave: () => void }) {
+function TermCard({
+  ref,
+  entry,
+  ctx,
+  anchor,
+  onEnter,
+  onLeave,
+}: {
+  ref: React.Ref<HTMLDivElement>;
+  entry: GlossaryEntry;
+  ctx: GlossaryCtx;
+  anchor: HTMLElement;
+  onEnter: () => void;
+  onLeave: () => void;
+}) {
   const r = anchor.getBoundingClientRect();
   const W = 320;
   const left = Math.max(12, Math.min(window.innerWidth - W - 12, r.left + r.width / 2 - W / 2));
@@ -199,6 +250,8 @@ function TermCard({ entry, ctx, anchor, onEnter, onLeave }: { entry: GlossaryEnt
   const dir = textDir(entry.term + " " + entry.definition);
   return createPortal(
     <div
+      ref={ref}
+      data-term-card
       className="fixed z-[80] rounded-2xl bg-surface border border-line shadow-pop p-4 animate-rise"
       style={{ ...style, width: W }}
       onMouseEnter={onEnter}
@@ -354,7 +407,7 @@ function TermRow({ entry, courseId, docs, editable }: { entry: GlossaryEntry; co
           {entry.aliases.length > 0 && <div className="text-[12px] text-muted"><Aliases list={entry.aliases} /></div>}
         </div>
         {editable && !editing && (
-          <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition">
+          <div className="flex gap-1 opacity-0 group-hover:opacity-100 touch:opacity-100 transition">
             <button className="size-7 grid place-items-center rounded-lg hover:bg-bg-2 text-muted" title="Edit definition" onClick={() => setEditing(true)}>
               <Pencil className="size-3.5" />
             </button>

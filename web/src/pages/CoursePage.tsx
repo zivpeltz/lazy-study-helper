@@ -449,7 +449,7 @@ function DocRow({ doc, data, siblings, compact }: { doc: DocRecord; data: Course
         {isDeck && ready && !compact && p && <ProgressBar className="mt-2 max-w-56" value={pct(p.viewed.length, doc.pageCount)} tone={p.viewed.length >= doc.pageCount ? "good" : "accent"} />}
       </div>
       <div onClick={(e) => e.stopPropagation()}>
-        <Menu trigger={<span className="size-8 grid place-items-center rounded-lg text-muted opacity-0 group-hover:opacity-100 hover:bg-bg-2 cursor-pointer transition"><MoreHorizontal className="size-4" /></span>}>
+        <Menu trigger={<span className="size-8 grid place-items-center rounded-lg text-muted opacity-0 group-hover:opacity-100 touch:opacity-100 hover:bg-bg-2 cursor-pointer transition"><MoreHorizontal className="size-4" /></span>}>
           {(close) => (
             <>
               <MenuItem icon={<Pencil className="size-4" />} onClick={() => { close(); setTitle(doc.title); setEditing(true); }}>Rename</MenuItem>
