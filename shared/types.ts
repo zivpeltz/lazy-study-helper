@@ -233,6 +233,8 @@ export interface PublicSettings {
   hasGoogleApiKey: boolean;
   dataDir: string;
   sofficeAvailable: boolean;
+  /** Microsoft PowerPoint is installed and converts presentations (Windows only). */
+  powerPointAvailable: boolean;
 }
 
 export interface JobInfo {

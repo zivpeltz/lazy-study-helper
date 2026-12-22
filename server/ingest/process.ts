@@ -112,8 +112,8 @@ export async function processDocument(courseId: string, docId: string, job?: Job
 
     if (doc.ext === ".pdf") fs.copyFileSync(original, f.pdf);
     else if (OFFICE_EXTS.has(doc.ext)) {
-      job?.update({ message: "Converting to PDF with LibreOffice…" });
-      await officeToPdf(original, f.pdf);
+      job?.update({ message: "Converting to PDF…" });
+      await officeToPdf(original, f.pdf, (message) => job?.update({ message }));
     } else if (IMAGE_EXTS.has(doc.ext)) await imageToPdf(original, f.pdf);
 
     closePdf(f.pdf);

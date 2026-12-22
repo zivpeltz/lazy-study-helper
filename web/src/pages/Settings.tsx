@@ -377,9 +377,12 @@ export function Settings() {
           </div>
           <div className="flex items-center gap-3">
             <dt className="w-40 text-muted flex items-center gap-1.5"><FileCog className="size-4" /> PowerPoint / Word</dt>
-            <dd>
+            <dd className="flex flex-wrap items-center gap-2">
+              {s.powerPointAvailable && <Badge tone="good"><CheckCircle2 className="size-3" /> PowerPoint found</Badge>}
               {s.sofficeAvailable ? (
                 <Badge tone="good"><CheckCircle2 className="size-3" /> LibreOffice found</Badge>
+              ) : s.powerPointAvailable ? (
+                <span className="text-[13px] text-muted">Install LibreOffice to open Word files with their layout.</span>
               ) : (
                 <span className="text-[13px]"><Badge tone="warn">LibreOffice not found</Badge> <span className="text-muted ml-1">Install it to open .pptx/.docx, or upload PDFs.</span></span>
               )}

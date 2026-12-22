@@ -1,4 +1,5 @@
 import { paths, DATA_DIR, findSoffice } from "../config.ts";
+import { hasPowerPoint } from "../ingest/powerpoint.ts";
 import { readJson, writeJson } from "./fsutil.ts";
 import { findClaude } from "../ai/claudeCode.ts";
 import type { AiProvider, Effort, ImageDetail, PublicSettings } from "../../shared/types.ts";
@@ -135,5 +136,6 @@ export function publicSettings(): PublicSettings {
     hasGoogleApiKey: Boolean(s.googleApiKey),
     dataDir: DATA_DIR,
     sofficeAvailable: Boolean(findSoffice()),
+    powerPointAvailable: hasPowerPoint(),
   };
 }

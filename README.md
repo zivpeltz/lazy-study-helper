@@ -39,7 +39,7 @@ Download the installer for your computer from the [latest release](https://githu
 
 Two optional extras, on any system:
 
-- **[LibreOffice](https://www.libreoffice.org/download/)**, to open PowerPoint and Word files (`.pptx`, `.ppt`, `.docx`, …). PDFs work without it. The app finds LibreOffice in its usual install location.
+- **[LibreOffice](https://www.libreoffice.org/download/)**, to open PowerPoint and Word files (`.pptx`, `.ppt`, `.docx`, …). PDFs work without it. The app finds LibreOffice in its usual install location. On Windows, if Microsoft PowerPoint is installed, presentations are converted with it and don't need LibreOffice.
 - **[Claude Code](https://code.claude.com/docs/en/setup)**, to use your Claude Pro/Max subscription instead of an API key. Install it, run `claude` once in a terminal and sign in. The app finds it on its own.
 
 The installers aren't signed with a paid Apple or Microsoft certificate, so Windows and macOS ask you to confirm the first time you open the app.
@@ -147,7 +147,7 @@ Use a model that can read images, since slides are sent as pictures. Explanation
 
 See [PLAN.md](PLAN.md) for the design and roadmap. In short:
 
-1. Every file is converted to PDF. pdf.js extracts each page's text **with positions** and groups it into blocks, which become exact anchors for pointers.
+1. Every file is converted to PDF (presentations with PowerPoint on Windows when it's installed, other Office files with LibreOffice). pdf.js extracts each page's text **with positions** and groups it into blocks, which become exact anchors for pointers.
 2. Reading material is chunked by page and indexed with BM25. The tokenizer handles English stemming and Hebrew prefixes, so no embeddings API is needed.
 3. A **lecture overview** call reads the whole deck plus the material's table of contents. It picks the relevant page ranges and writes search terms in the material's language, which bridges e.g. Hebrew slides and an English textbook.
 4. Each **slide explanation** gets the slide image, its text blocks, the neighbouring slides, and the best-matching material excerpts. It returns structured JSON: explanation, pointers (text-block ids or pixel boxes), citations, key terms and a self-check question. The image is sent at exactly the size Claude processes it at, so pixel boxes map back without rescaling.

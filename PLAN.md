@@ -18,7 +18,7 @@ grounded in the course's written material (book, summaries) when it exists.
 
 ## How the AI part works ("be smart about it")
 
-1. **Ingest.** Every file becomes a PDF (PPTX/DOCX/ODP via LibreOffice, Google Slides/Docs exported as PDF).
+1. **Ingest.** Every file becomes a PDF (PPTX/DOCX/ODP via LibreOffice, or presentations via PowerPoint on Windows, Google Slides/Docs exported as PDF).
    For each page we extract text *with positions* (pdf.js) and group it into blocks: these become
    precise anchors for pointers.
 2. **Material index.** Reading material is chunked by page (~250 words), labeled with the chapter from the
