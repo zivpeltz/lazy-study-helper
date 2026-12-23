@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Trash2, MessageCircleQuestion, Square } from "lucide-react";
+import { ArrowUp, Trash2, MessageCircleQuestion, Square, GalleryThumbnails } from "lucide-react";
 import { api, streamChat } from "../../lib/api";
 import { keys } from "../../lib/hooks";
 import { Markdown } from "../Markdown";
@@ -8,13 +8,15 @@ import { IconButton } from "../ui";
 import { cx, money, textDir } from "../../lib/util";
 import type { ChatMessage } from "../../../../shared/types";
 
-const SUGGESTIONS = ["Explain it like I'm new to this", "Give me a concrete example", "Why does this matter?", "How could this show up on an exam?"];
+const SUGGESTIONS = ["Explain this slide like I'm new to this", "Give me a concrete example", "How does this fit into the lecture?", "How could this show up on an exam?"];
 
-export function ChatPanel({ courseId, docId, page, hasKey }: { courseId: string; docId: string; page: number; hasKey: boolean }) {
+/** Ask: one conversation for the whole lecture. Each question goes with the slide on screen,
+ * and says which slide it was, so the student can jump back to it. */
+export function ChatPanel({ courseId, docId, page, hasKey, onGo }: { courseId: string; docId: string; page: number; hasKey: boolean; onGo: (page: number) => void }) {
   const qc = useQueryClient();
-  const { data } = useQuery({ queryKey: keys.chat(courseId, docId, page), queryFn: () => api.chat(courseId, docId, page) });
+  const { data } = useQuery({ queryKey: keys.chat(courseId, docId), queryFn: () => api.chat(courseId, docId) });
   const [input, setInput] = useState("");
-  const [pending, setPending] = useState<{ q: string; a: string } | null>(null);
+  const [pending, setPending] = useState<{ q: string; a: string; page: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const abort = useRef<AbortController | null>(null);
   const bottom = useRef<HTMLDivElement>(null);
@@ -24,7 +26,7 @@ export function ChatPanel({ courseId, docId, page, hasKey }: { courseId: string;
     abort.current?.abort();
     setPending(null);
     setError(null);
-  }, [page, docId]);
+  }, [docId]);
 
   useEffect(() => {
     bottom.current?.scrollIntoView({ block: "end" });
@@ -34,12 +36,12 @@ export function ChatPanel({ courseId, docId, page, hasKey }: { courseId: string;
     if (!q.trim() || pending) return;
     setInput("");
     setError(null);
-    setPending({ q, a: "" });
+    setPending({ q, a: "", page });
     const ctrl = new AbortController();
     abort.current = ctrl;
     try {
       await streamChat(courseId, docId, page, q, (d) => setPending((p) => (p ? { ...p, a: p.a + d } : p)), ctrl.signal);
-      await qc.invalidateQueries({ queryKey: keys.chat(courseId, docId, page) });
+      await qc.invalidateQueries({ queryKey: keys.chat(courseId, docId) });
     } catch (e) {
       if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -55,8 +57,8 @@ export function ChatPanel({ courseId, docId, page, hasKey }: { courseId: string;
             <div className="mx-auto mb-3 size-12 rounded-2xl grid place-items-center bg-accent-soft text-accent-ink">
               <MessageCircleQuestion className="size-6" />
             </div>
-            <h3 className="font-display text-lg font-semibold">Ask about slide {page}</h3>
-            <p className="text-sm text-muted mt-1">Anything unclear? The tutor sees this slide, its explanation and your material.</p>
+            <h3 className="font-display text-lg font-semibold">Ask about this lecture</h3>
+            <p className="text-sm text-muted mt-1">Anything unclear? The tutor knows the whole lecture, and sees the slide you're on, its explanation and your material.</p>
             <div className="mt-5 flex flex-wrap justify-center gap-2">
               {SUGGESTIONS.map((s) => (
                 <button
@@ -72,11 +74,11 @@ export function ChatPanel({ courseId, docId, page, hasKey }: { courseId: string;
           </div>
         )}
         {messages.map((m, i) => (
-          <Bubble key={i} role={m.role} text={m.content} />
+          <Bubble key={i} role={m.role} text={m.content} page={m.page} current={page} onGo={onGo} />
         ))}
         {pending && (
           <>
-            <Bubble role="user" text={pending.q} />
+            <Bubble role="user" text={pending.q} page={pending.page} current={page} onGo={onGo} />
             {pending.a ? (
               <Bubble role="assistant" text={pending.a} />
             ) : (
@@ -92,14 +94,17 @@ export function ChatPanel({ courseId, docId, page, hasKey }: { courseId: string;
         <div ref={bottom} />
       </div>
       <div className="p-3 border-t border-line">
-        {messages.length > 0 && (
-          <div className="flex items-center justify-between px-1 pb-2 text-[11.5px] text-muted">
-            <span>{data?.costUsd ? `${money(data.costUsd)} spent on this chat` : "Saved on this computer"}</span>
-            <button className="inline-flex items-center gap-1 hover:text-bad" onClick={async () => { await api.clearChat(courseId, docId, page); qc.invalidateQueries({ queryKey: keys.chat(courseId, docId, page) }); }}>
+        <div className="flex items-center justify-between gap-3 px-1 pb-2 text-[11.5px] text-muted">
+          <span>
+            Slide {page} goes with your question
+            {messages.length > 0 && <> · {data?.costUsd ? `${money(data.costUsd)} spent on this chat` : "saved on this computer"}</>}
+          </span>
+          {messages.length > 0 && (
+            <button className="shrink-0 inline-flex items-center gap-1 hover:text-bad" onClick={async () => { await api.clearChat(courseId, docId); qc.invalidateQueries({ queryKey: keys.chat(courseId, docId) }); }}>
               <Trash2 className="size-3" /> Clear
             </button>
-          </div>
-        )}
+          )}
+        </div>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -119,7 +124,7 @@ export function ChatPanel({ courseId, docId, page, hasKey }: { courseId: string;
               }
             }}
             rows={Math.min(5, Math.max(1, input.split("\n").length))}
-            placeholder={hasKey ? "Ask anything about this slide…" : "Connect an AI provider in Settings to ask questions"}
+            placeholder={hasKey ? `Ask about slide ${page} or the whole lecture…` : "Connect an AI provider in Settings to ask questions"}
             className="flex-1 resize-none bg-transparent outline-none text-sm py-2 placeholder:text-muted/70"
             dir="auto"
           />
@@ -138,9 +143,21 @@ export function ChatPanel({ courseId, docId, page, hasKey }: { courseId: string;
   );
 }
 
-function Bubble({ role, text }: { role: "user" | "assistant"; text: string }) {
+function Bubble({ role, text, page, current, onGo }: { role: "user" | "assistant"; text: string; page?: number; current?: number; onGo?: (page: number) => void }) {
   return (
-    <div className={cx("flex", role === "user" ? "justify-end" : "justify-start")}>
+    <div className={cx("flex", role === "user" ? "flex-col items-end gap-1" : "justify-start")}>
+      {role === "user" && page && (
+        <button
+          type="button"
+          onClick={() => onGo?.(page)}
+          disabled={page === current}
+          className="inline-flex items-center gap-1 text-[11px] text-muted enabled:hover:text-accent-ink disabled:cursor-default"
+          aria-label={`Asked on slide ${page}`}
+          title={page === current ? "Asked from this slide" : `Go to slide ${page}`}
+        >
+          <GalleryThumbnails className="size-3" /> Slide {page}
+        </button>
+      )}
       <div
         className={cx(
           "max-w-[92%] rounded-2xl px-4 py-2.5",

@@ -23,7 +23,9 @@ const files = (courseId: string, docId: string) => {
     dir,
     overview: path.join(dir, "overview.json"),
     slide: (n: number) => path.join(dir, `slide-${n}.json`),
-    chat: (n: number) => path.join(dir, `chat-${n}.json`),
+    chat: path.join(dir, "chat.json"),
+    /** Before Ask covered the whole lecture, each slide had its own chat. */
+    oldChat: (n: number) => path.join(dir, `chat-${n}.json`),
   };
 };
 
@@ -628,7 +630,7 @@ export function translateExplanation(courseId: string, docId: string, page: numb
 }
 
 // ---------------------------------------------------------------------------
-// Chat about a slide
+// Ask: one conversation per lecture. Each question carries the slide the student is on.
 // ---------------------------------------------------------------------------
 
 interface ChatFile {
@@ -636,15 +638,62 @@ interface ChatFile {
   costUsd: number;
 }
 
-export function getChat(courseId: string, docId: string, page: number): ChatFile {
-  return readJson<ChatFile>(files(courseId, docId).chat(page), { messages: [], costUsd: 0 });
+function oldChatPages(dir: string): number[] {
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .map((f) => /^chat-(\d+)\.json$/.exec(f)?.[1])
+    .filter((n): n is string => Boolean(n))
+    .map(Number);
 }
 
-export function clearChat(courseId: string, docId: string, page: number): void {
-  fs.rmSync(files(courseId, docId).chat(page), { force: true });
+export function getChat(courseId: string, docId: string): ChatFile {
+  const f = files(courseId, docId);
+  if (fs.existsSync(f.chat)) return readJson<ChatFile>(f.chat, { messages: [], costUsd: 0 });
+  // Merge the old per-slide chats into one, in the order they were asked, each question
+  // marked with its slide. A question and its answer share a timestamp, so pairs stay together.
+  const pages = oldChatPages(f.dir);
+  if (!pages.length) return { messages: [], costUsd: 0 };
+  const merged: ChatFile = { messages: [], costUsd: 0 };
+  const turns: { at: string; msgs: ChatMessage[] }[] = [];
+  for (const n of pages) {
+    const old = readJson<ChatFile>(f.oldChat(n), { messages: [], costUsd: 0 });
+    merged.costUsd += old.costUsd ?? 0;
+    for (let i = 0; i < old.messages.length; i++) {
+      const m = old.messages[i];
+      if (m.role === "user") turns.push({ at: m.at, msgs: [{ ...m, page: n }] });
+      else if (turns.length) turns[turns.length - 1].msgs.push(m);
+    }
+  }
+  turns.sort((a, b) => a.at.localeCompare(b.at));
+  merged.messages = turns.flatMap((t) => t.msgs);
+  writeJson(f.chat, merged);
+  for (const n of pages) fs.rmSync(f.oldChat(n), { force: true });
+  return merged;
 }
 
-export async function chatAboutSlide(
+export function clearChat(courseId: string, docId: string): void {
+  const f = files(courseId, docId);
+  fs.rmSync(f.chat, { force: true });
+  for (const n of oldChatPages(f.dir)) fs.rmSync(f.oldChat(n), { force: true });
+}
+
+/** The whole lecture in brief, one line or two per slide: what an explanation said, else the slide's text. */
+function lectureOutline(courseId: string, docId: string, pages: PageInfo[]): string {
+  const overview = getOverview(courseId, docId);
+  const titles = new Map(overview?.outline.map((o) => [o.page, o.title]) ?? []);
+  return pages
+    .map((p, i) => {
+      const n = i + 1;
+      const exp = getExplanation(courseId, docId, n);
+      const title = titles.get(n);
+      const body = exp?.tldr || clip(p.text.replace(/\s+/g, " ").trim(), 300) || "(image only)";
+      return `<slide n="${n}"${title ? ` title="${title.replace(/"/g, "'")}"` : ""}>${body}</slide>`;
+    })
+    .join("\n");
+}
+
+export async function chatAboutLecture(
   courseId: string,
   docId: string,
   page: number,
@@ -656,7 +705,7 @@ export async function chatAboutSlide(
   const pages = getPages(courseId, docId);
   const info = pages[page - 1];
   if (!info) throw new AiError("No such slide", 404);
-  const chat = getChat(courseId, docId, page);
+  const chat = getChat(courseId, docId);
   const explanation = getExplanation(courseId, docId, page);
   const overview = getOverview(courseId, docId);
 
@@ -668,56 +717,57 @@ export async function chatAboutSlide(
       })
     : [];
 
-  // The slide's picture opens the conversation. A slide with a text layer also goes in as text
-  // below, so it gets the same image budget as its explanation; a scan keeps full size.
-  const context: Anthropic.Beta.BetaContentBlockParam[] = [];
+  // The lecture as a whole sits in the system prompt: it stays the same on every turn, so it's
+  // read from the cache instead of resent (the Claude Code CLI folds the turns into one new
+  // message each time, and caches only the system prompt).
+  const lectureContext = [
+    `<course name="${getCourse(courseId).name}"/>`,
+    overview ? `<lecture title="${overview.title}" slides="${pages.length}">\n${overview.summary}\n</lecture>` : `<lecture file="${doc.title}" slides="${pages.length}"/>`,
+    `<lecture_outline>\n${lectureOutline(courseId, docId, pages)}\n</lecture_outline>`,
+    language(courseId),
+  ].join("\n");
+
+  // The slide the student is on goes with the question: its picture, text, explanation and note.
+  // A slide with a text layer gets the same image budget as its explanation; a scan keeps full size.
+  const viewing: Anthropic.Beta.BetaContentBlockParam[] = [];
   if (doc.kind === "pdf") {
     const img = await aiImage(courseId, docId, info, info.blocks.length ? IMAGE_BUDGET_TEXT : undefined);
-    context.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.data } });
+    viewing.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: img.data } });
   }
-  // What the tutor knows about the slide sits in the system prompt: it stays the same on every
-  // turn, so it's read from the cache instead of resent (the Claude Code CLI folds the turns into
-  // one new message each time, and caches only the system prompt).
-  const slideContext = [
-    `<course name="${getCourse(courseId).name}"/>`,
-    overview ? `<lecture title="${overview.title}">\n${overview.summary}\n</lecture>` : `<lecture file="${doc.title}"/>`,
-    `<slide n="${page}" of="${pages.length}">\n${info.text || "(image only)"}\n</slide>`,
-    explanation ? `<explanation_already_shown>\n${explanation.tldr}\n\n${explanation.explanation}\n</explanation_already_shown>` : "",
-    (() => {
-      const note = getNote(courseId, docId, page);
-      return note ? `<student_note>\nThe student's own note on this slide (it may help to know what they already understood or asked themselves):\n${clip(note.text, 3000)}\n</student_note>` : "";
-    })(),
-    language(courseId),
+  const note = getNote(courseId, docId, page);
+  const slideText = [
+    `<current_slide n="${page}">\n${info.text || "(image only)"}\n</current_slide>`,
+    explanation ? `<explanation_already_shown slide="${page}">\n${explanation.tldr}\n\n${clip(explanation.explanation, 6000)}\n</explanation_already_shown>` : "",
+    note ? `<student_note slide="${page}">\nThe student's own note on this slide (it may help to know what they already understood or asked themselves):\n${clip(note.text, 3000)}\n</student_note>` : "",
+    hits.length
+      ? `<material_excerpts>\n${hits
+          .map((h) => `<excerpt source="${h.doc.title}" pages="${h.chunk.page}">\n${clip(h.chunk.text, 1800)}\n</excerpt>`)
+          .join("\n")}\n</material_excerpts>`
+      : "",
   ]
     .filter(Boolean)
     .join("\n");
 
+  // Earlier turns go back as text only, each question marked with the slide it was asked from.
+  // They don't change between turns: cache them up to the last one.
   const messages: Anthropic.Beta.BetaMessageParam[] = [];
   chat.messages.forEach((m, i) => {
-    // The saved history doesn't change between turns: cache it up to its last message.
+    const text = m.role === "user" && m.page ? `(Asked while viewing slide ${m.page}.)\n${m.content}` : m.content;
     const last = i === chat.messages.length - 1;
-    if (i === 0) messages.push({ role: "user", content: [...context, { type: "text", text: m.content, ...(last ? { cache_control: { type: "ephemeral" as const } } : {}) }] });
-    else messages.push({ role: m.role, content: last ? [{ type: "text", text: m.content, cache_control: { type: "ephemeral" } }] : m.content });
+    messages.push({ role: m.role, content: last ? [{ type: "text", text, cache_control: { type: "ephemeral" } }] : text });
   });
-  const material = hits.length
-    ? `\n\n<material_excerpts>\n${hits
-        .map((h) => `<excerpt source="${h.doc.title}" pages="${h.chunk.page}">\n${clip(h.chunk.text, 1800)}\n</excerpt>`)
-        .join("\n")}\n</material_excerpts>`
-    : "";
-  const userText = `${question}${material}`;
-  if (!messages.length) messages.push({ role: "user", content: [...context, { type: "text", text: userText }] });
-  else messages.push({ role: "user", content: userText });
+  messages.push({ role: "user", content: [...viewing, { type: "text", text: `${slideText}\n\n<question>\n${question}\n</question>` }] });
 
   const system: Anthropic.Beta.BetaTextBlockParam[] = [
     { type: "text", text: CHAT_SYSTEM },
-    { type: "text", text: slideContext, cache_control: { type: "ephemeral" } },
+    { type: "text", text: lectureContext, cache_control: { type: "ephemeral" } },
   ];
   const { text, usage } = await callStream({ system, messages, max_tokens: 16000 }, onText, signal);
   const now = new Date().toISOString();
   const reply: ChatMessage = { role: "assistant", content: text, at: now };
-  chat.messages.push({ role: "user", content: question, at: now }, reply);
+  chat.messages.push({ role: "user", content: question, at: now, page }, reply);
   chat.costUsd += usage.costUsd;
-  writeJson(files(courseId, docId).chat(page), chat);
+  writeJson(files(courseId, docId).chat, chat);
   return reply;
 }
 

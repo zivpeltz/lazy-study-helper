@@ -12,7 +12,7 @@ What it does:
 - **Numbered pointers drawn on the slide** that link to the parts of the explanation that discuss them. Hover one (or tap it) to see what it points at right next to it; you can turn these popups off in Settings.
 - **Citations from your own material.** Add the course book or summaries and explanations quote them with page numbers. Click a citation to open that page with the passage highlighted.
 - **Lecture overview**: what the lecture covers, its key concepts, its parts, and which book pages go with it.
-- **Ask**: follow-up questions about any slide, answered with streaming.
+- **Ask**: one conversation per lecture. Each question goes with the slide you're on, and the tutor knows the whole lecture, so you can ask about this slide or how it connects to the rest. Answers stream in.
 - **Google Drive import**: paste a public course folder link. The AI sorts lectures, readings and homework into sections, you review the plan, and it imports everything.
 - **Course dictionary**: key terms from every explanation are collected per course (Hebrew and English names merged). Hover a dotted term in any explanation to see its meaning and where it was taught. Terms are written in the language of your explanations, and terms left in another language can be translated in one click.
 - **Your courses, organised your way**: rename, reorder and delete lectures and files, and change what kind of section each one is.
@@ -29,7 +29,7 @@ What it does:
 | ![Hovering a dictionary term inside an explanation](docs/screenshots/dictionary-hover.jpg) | ![The lecture overview tab](docs/screenshots/lecture-overview.jpg) |
 | **Dictionary hover cards**: a dotted term shows its meaning and the slides that teach it. | **Lecture overview**: what the lecture covers, its parts, and the matching book pages. |
 | ![Asking a follow-up question about a slide](docs/screenshots/ask.jpg) | ![The course dictionary page](docs/screenshots/dictionary.jpg) |
-| **Ask**: follow-up questions about the slide you're on. | **Course dictionary**: every key term, searchable and editable. |
+| **Ask**: questions about the lecture, from the slide you're on. | **Course dictionary**: every key term, searchable and editable. |
 | ![A course with its lectures and reading material](docs/screenshots/course.jpg) | ![Choosing an AI provider in settings](docs/screenshots/settings.jpg) |
 | **A course**: lectures, readings and progress at a glance. | **Settings**: pick Claude, OpenAI, Gemini, or any OpenAI-compatible server. |
 

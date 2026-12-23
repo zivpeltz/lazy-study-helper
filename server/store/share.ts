@@ -33,7 +33,7 @@ function keep(rel: string, opts: ExportOptions): boolean {
   }
   if (parts[0] === "docs" && parts[2] === "img") return false; // rendered slide images: rebuilt on demand
   if (/\.before-translation\.json$|\.tmp$/.test(rel)) return false;
-  if (!withChats && /^ai\/[^/]+\/chat-\d+\.json$/.test(rel)) return false;
+  if (!withChats && /^ai\/[^/]+\/chat(-\d+)?\.json$/.test(rel)) return false;
   return true;
 }
 

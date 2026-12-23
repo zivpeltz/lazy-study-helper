@@ -11,7 +11,7 @@ export const keys = {
   explained: (c: string, d: string) => ["explained", c, d] as const,
   explanation: (c: string, d: string, p: number) => ["explanation", c, d, p] as const,
   overview: (c: string, d: string) => ["overview", c, d] as const,
-  chat: (c: string, d: string, p: number) => ["chat", c, d, p] as const,
+  chat: (c: string, d: string) => ["chat", c, d] as const,
   jobs: ["jobs"] as const,
   glossary: (c: string) => ["glossary", c] as const,
 };

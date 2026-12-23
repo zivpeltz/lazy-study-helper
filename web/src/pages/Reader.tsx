@@ -513,7 +513,7 @@ function ReaderInner() {
                 onGoTo={(n) => go(n)}
               />
             )}
-            {tab === "ask" && <ChatPanel courseId={courseId} docId={docId} page={page} hasKey={hasKey} />}
+            {tab === "ask" && <ChatPanel courseId={courseId} docId={docId} page={page} hasKey={hasKey} onGo={go} />}
             {tab === "notes" && <NotesPanel courseId={courseId} docId={docId} page={page} />}
             {tab === "terms" && <TermsTab courseId={courseId} docId={docId} page={page} explanation={exp} />}
             {tab === "overview" && <OverviewPanel courseId={courseId} docId={docId} page={page} hasKey={hasKey} onGo={go} onOpenMaterial={setMaterial} />}

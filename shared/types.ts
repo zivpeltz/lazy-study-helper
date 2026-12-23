@@ -196,6 +196,8 @@ export interface ChatMessage {
   role: "user" | "assistant";
   content: string;
   at: string;
+  /** On a question: the slide the student was viewing when they asked it. */
+  page?: number;
 }
 
 export interface Progress {

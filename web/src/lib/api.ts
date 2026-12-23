@@ -191,8 +191,8 @@ export const api = {
   explain: (courseId: string, docId: string, page: number, force = false) =>
     req<SlideExplanation>("POST", `${d(courseId, docId)}/explanations/${page}`, { force }),
   explainAll: (courseId: string, docId: string) => req<JobInfo>("POST", `${d(courseId, docId)}/explain-all`),
-  chat: (courseId: string, docId: string, page: number) => req<{ messages: ChatMessage[]; costUsd: number }>("GET", `${d(courseId, docId)}/chat/${page}`),
-  clearChat: (courseId: string, docId: string, page: number) => req<{ ok: boolean }>("DELETE", `${d(courseId, docId)}/chat/${page}`),
+  chat: (courseId: string, docId: string) => req<{ messages: ChatMessage[]; costUsd: number }>("GET", `${d(courseId, docId)}/chat`),
+  clearChat: (courseId: string, docId: string) => req<{ ok: boolean }>("DELETE", `${d(courseId, docId)}/chat`),
 
   jobs: (courseId?: string) => req<JobInfo[]>("GET", `/jobs${courseId ? `?courseId=${courseId}` : ""}`),
   job: (id: string) => req<JobInfo>("GET", `/jobs/${id}`),
@@ -204,7 +204,7 @@ export const api = {
   driveImport: (scan: DriveScan, plan: ImportPlan, courseId?: string) => req<JobInfo>("POST", "/drive/import", { scan, plan, courseId }),
 };
 
-/** Ask a question about a slide; streams the answer through onDelta. */
+/** Ask a question about a lecture from slide `page`; streams the answer through onDelta. */
 export async function streamChat(
   courseId: string,
   docId: string,
@@ -213,10 +213,10 @@ export async function streamChat(
   onDelta: (t: string) => void,
   signal?: AbortSignal,
 ): Promise<ChatMessage> {
-  const res = await fetch(`/api${d(courseId, docId)}/chat/${page}`, {
+  const res = await fetch(`/api${d(courseId, docId)}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, page }),
     signal,
   });
   if (!res.ok || !res.body) {

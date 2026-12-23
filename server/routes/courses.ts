@@ -36,7 +36,7 @@ import {
   getOverview,
   getChat,
   clearChat,
-  chatAboutSlide,
+  chatAboutLecture,
   deckStats,
   getGenProgress,
   translateExplanation,
@@ -441,24 +441,27 @@ coursesRouter.post(
 );
 
 coursesRouter.get(
-  "/:courseId/docs/:docId/chat/:page",
-  h((req, res) => res.json(getChat(param(req, "courseId"), param(req, "docId"), Number(param(req, "page"))))),
+  "/:courseId/docs/:docId/chat",
+  h((req, res) => res.json(getChat(param(req, "courseId"), param(req, "docId")))),
 );
 
 coursesRouter.delete(
-  "/:courseId/docs/:docId/chat/:page",
+  "/:courseId/docs/:docId/chat",
   h((req, res) => {
-    clearChat(param(req, "courseId"), param(req, "docId"), Number(param(req, "page")));
+    clearChat(param(req, "courseId"), param(req, "docId"));
     res.json({ ok: true });
   }),
 );
 
-/** Streams the answer as server-sent events: {delta} chunks, then {done} or {error}. */
+/** Ask about the lecture, from the slide in `page`. Streams the answer as server-sent events:
+ * {delta} chunks, then {done} or {error}. */
 coursesRouter.post(
-  "/:courseId/docs/:docId/chat/:page",
+  "/:courseId/docs/:docId/chat",
   h(async (req, res) => {
     const question = String(req.body?.question ?? "").trim();
+    const page = Number(req.body?.page);
     if (!question) return res.status(400).json({ error: "Empty question" });
+    if (!Number.isInteger(page) || page < 1) return res.status(400).json({ error: "Which slide is this about?" });
     res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
     const ctrl = new AbortController();
     res.on("close", () => {
@@ -466,10 +469,10 @@ coursesRouter.post(
     });
     const send = (obj: unknown) => res.write(`data: ${JSON.stringify(obj)}\n\n`);
     try {
-      const msg = await chatAboutSlide(
+      const msg = await chatAboutLecture(
         param(req, "courseId"),
         param(req, "docId"),
-        Number(param(req, "page")),
+        page,
         question,
         (delta) => send({ delta }),
         ctrl.signal,
