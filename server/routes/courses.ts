@@ -42,9 +42,9 @@ import {
   translateExplanation,
 } from "../ai/explain.ts";
 import { friendlyError } from "../ai/client.ts";
-import { getGlossary, deleteTerm, updateTerm } from "../store/glossary.ts";
+import { getGlossary, deleteTerm, updateTerm, forgetDoc } from "../store/glossary.ts";
 import { termsInOtherLanguage, translateDictionary } from "../ai/terms.ts";
-import { startJob, findRunning, pool } from "../jobs.ts";
+import { startJob, findRunning, pool, cancelJobsFor } from "../jobs.ts";
 import type { DocRole, SectionKind, SlideExplanation } from "../../shared/types.ts";
 import { expectedLanguage, languageCheck } from "../ai/language.ts";
 import { exportCourse, importCourse } from "../store/share.ts";
@@ -163,6 +163,7 @@ coursesRouter.patch("/:courseId", h((req, res) => res.json(updateCourse(param(re
 coursesRouter.delete(
   "/:courseId",
   h((req, res) => {
+    cancelJobsFor(param(req, "courseId"));
     deleteCourse(param(req, "courseId"));
     res.json({ ok: true });
   }),
@@ -197,8 +198,12 @@ coursesRouter.patch(
 coursesRouter.delete(
   "/:courseId/sections/:sectionId",
   h((req, res) => {
-    deleteSection(param(req, "courseId"), param(req, "sectionId"));
-    invalidateIndex(param(req, "courseId"));
+    const courseId = param(req, "courseId");
+    const gone = listDocs(courseId).filter((d) => d.sectionId === param(req, "sectionId"));
+    for (const d of gone) cancelJobsFor(courseId, d.id);
+    deleteSection(courseId, param(req, "sectionId"));
+    for (const d of gone) forgetDoc(courseId, d.id);
+    invalidateIndex(courseId);
     res.json({ ok: true });
   }),
 );
@@ -261,7 +266,9 @@ coursesRouter.patch(
 coursesRouter.delete(
   "/:courseId/docs/:docId",
   h((req, res) => {
+    cancelJobsFor(param(req, "courseId"), param(req, "docId"));
     deleteDoc(param(req, "courseId"), param(req, "docId"));
+    forgetDoc(param(req, "courseId"), param(req, "docId"));
     invalidateIndex(param(req, "courseId"));
     res.json({ ok: true });
   }),
@@ -275,6 +282,7 @@ coursesRouter.get(
     const courseId = param(req, "courseId");
     const docId = param(req, "docId");
     const page = Number(param(req, "page"));
+    if (!Number.isInteger(page) || page < 1) return res.status(404).end();
     const want = Number(req.query.w ?? DISPLAY_WIDTH);
     const width = IMAGE_WIDTHS.reduce((best, w) => (Math.abs(w - want) < Math.abs(best - want) ? w : best), DISPLAY_WIDTH);
     const doc = getDoc(courseId, docId);
@@ -299,7 +307,13 @@ coursesRouter.get(
 
 coursesRouter.post(
   "/:courseId/docs/:docId/progress",
-  h((req, res) => res.json(markViewed(param(req, "courseId"), param(req, "docId"), Number(req.body?.page) || 1))),
+  h((req, res) => {
+    const courseId = param(req, "courseId");
+    const doc = getDoc(courseId, param(req, "docId"));
+    const page = Number(req.body?.page);
+    if (!Number.isInteger(page) || page < 1 || page > doc.pageCount) return res.status(400).json({ error: "Bad slide number" });
+    res.json(markViewed(courseId, doc.id, page));
+  }),
 );
 
 // ---------- AI: overview, explanations, chat ----------

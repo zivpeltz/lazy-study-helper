@@ -6,7 +6,7 @@ import { Router } from "express";
 import multer from "multer";
 import { h, param } from "./util.ts";
 import { paths } from "../config.ts";
-import { getCourse } from "../store/courses.ts";
+import { getCourse, getDoc } from "../store/courses.ts";
 import { getNotes, listNotes, setNote } from "../store/notes.ts";
 import { getStudy, recordQuiz, resetStudy, reviewCard } from "../store/study.ts";
 import { importExplanationsInto } from "../store/share.ts";
@@ -34,7 +34,7 @@ studyRouter.put(
   h((req, res) => {
     const courseId = cid(req);
     const page = Number(param(req, "page"));
-    if (!Number.isInteger(page) || page < 1) return res.status(400).json({ error: "Bad slide number" });
+    if (!Number.isInteger(page) || page < 1 || page > getDoc(courseId, param(req, "docId")).pageCount) return res.status(400).json({ error: "Bad slide number" });
     const note = setNote(courseId, param(req, "docId"), page, String(req.body?.text ?? ""));
     invalidateSearch(courseId);
     res.json(note);

@@ -244,7 +244,7 @@ export function courseSummary(c: Course): CourseSummary {
     docCount: docs.length,
     slideDecks: decks.length,
     pagesTotal: decks.reduce((n, d) => n + d.pageCount, 0),
-    pagesViewed: decks.reduce((n, d) => n + (progress[d.id]?.viewed.length ?? 0), 0),
+    pagesViewed: decks.reduce((n, d) => n + (progress[d.id]?.viewed.filter((p) => p <= d.pageCount).length ?? 0), 0),
     explainedPages: decks.reduce((n, d) => n + countExplained(c.id, d.id), 0),
   };
 }

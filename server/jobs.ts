@@ -85,6 +85,14 @@ export function cancelJob(id: string): boolean {
   return true;
 }
 
+/** Cancel what's running for a course, or for one of its documents (before deleting it,
+ *  so no job writes into it afterwards). */
+export function cancelJobsFor(courseId: string, docId?: string): void {
+  for (const { info } of jobs.values()) {
+    if (info.status === "running" && info.courseId === courseId && (!docId || info.docId === docId)) cancelJob(info.id);
+  }
+}
+
 export function findRunning(type: JobInfo["type"], docId: string): JobInfo | undefined {
   return [...jobs.values()].map((j) => j.info).find((i) => i.type === type && i.docId === docId && i.status === "running");
 }

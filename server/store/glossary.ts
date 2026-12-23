@@ -206,6 +206,25 @@ export function deleteTerm(courseId: string, id: string): void {
   writeJson(file(courseId), g);
 }
 
+/** A document was deleted: drop the slides it gave as sources, and the terms that came only
+ *  from it. A term whose sources were all in it but filled the list (MAX_SOURCES) is kept,
+ *  since it may also be used in slides past the list. */
+export function forgetDoc(courseId: string, docId: string): void {
+  const g = load(courseId);
+  if (!g) return;
+  const before = g.entries.length;
+  let changed = false;
+  g.entries = g.entries.filter((e) => {
+    const kept = e.sources.filter((s) => s.docId !== docId);
+    if (kept.length === e.sources.length) return true;
+    changed = true;
+    if (!kept.length && e.sources.length < MAX_SOURCES) return false;
+    e.sources = kept;
+    return true;
+  });
+  if (changed || g.entries.length !== before) writeJson(file(courseId), g);
+}
+
 export function updateTerm(courseId: string, id: string, patch: { definition?: string; term?: string }): GlossaryEntry | null {
   const g = load(courseId);
   const e = g?.entries.find((x) => x.id === id);

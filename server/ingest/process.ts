@@ -7,7 +7,7 @@ import { docFiles, getDoc, saveDoc, newId, listDocs } from "../store/courses.ts"
 import { openPdf, closePdf, extractPage, extractOutline, renderPage } from "./pdf.ts";
 import { officeToPdf, imageToPdf, OFFICE_EXTS, IMAGE_EXTS, TEXT_EXTS, SUPPORTED_EXTS } from "./convert.ts";
 import { chunkPdfPages, chunkPlainText } from "./chunk.ts";
-import { startJob, type JobHandle } from "../jobs.ts";
+import { startJob, findRunning, type JobHandle } from "../jobs.ts";
 import { invalidateIndex } from "../retrieval/retrieve.ts";
 import type { DocRecord, DocRole, JobInfo, PageInfo } from "../../shared/types.ts";
 import { applyShared } from "../store/shared.ts";
@@ -199,6 +199,9 @@ export function ensurePageImage(courseId: string, docId: string, page: number, w
 
 export function reprocess(courseId: string, docId: string): JobInfo {
   const doc = getDoc(courseId, docId);
+  // Already processing: two jobs on one file would overwrite each other's output.
+  const running = findRunning("process-doc", docId);
+  if (running) return running;
   const f = docFiles(courseId, docId);
   fs.rmSync(f.images, { recursive: true, force: true });
   fs.rmSync(f.chunks, { force: true });
