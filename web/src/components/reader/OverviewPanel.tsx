@@ -28,6 +28,7 @@ export function OverviewPanel({
     queryFn: () => api.overview(courseId, docId),
   });
   const gen = useMutation({
+    meta: { inlineError: true }, // shown next to the button, not as a toast
     mutationFn: (force: boolean) => api.makeOverview(courseId, docId, force),
     onSuccess: (o) => qc.setQueryData(keys.overview(courseId, docId), o),
   });

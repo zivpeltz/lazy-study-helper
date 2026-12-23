@@ -193,7 +193,7 @@ function Hero({ data, continueAt, onSettings }: { data: CourseDetail; continueAt
       <div className="relative flex flex-wrap items-end gap-6 justify-between">
         <div className="min-w-0">
           <div className="text-xs font-bold tracking-widest uppercase text-white/75">{course.code || "Course"}</div>
-          <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight mt-2 leading-[1.05]" dir="auto">
+          <h1 className="font-display text-4xl sm:text-5xl font-semibold tracking-tight mt-2 leading-[1.05] text-left" dir="auto">
             {course.name}
           </h1>
           {(courseByline(course) || course.lecturer) && (
@@ -301,7 +301,7 @@ function SectionCard({ data, section, index, onAdd }: { data: CourseDetail; sect
             )}
           </div>
         </div>
-        <Menu trigger={<span className="size-9 grid place-items-center rounded-xl text-muted hover:bg-bg-2 cursor-pointer"><MoreHorizontal className="size-4" /></span>}>
+        <Menu label={`Section actions: ${section.title}`} trigger={<span className="size-9 grid place-items-center rounded-xl text-muted hover:bg-bg-2 cursor-pointer"><MoreHorizontal className="size-4" /></span>}>
           {(close) => (
             <>
               <MenuItem icon={<Plus className="size-4" />} onClick={() => { close(); onAdd("slides"); }}>Add files</MenuItem>
@@ -448,7 +448,7 @@ function DocRow({ doc, data, siblings, compact }: { doc: DocRecord; data: Course
         {isDeck && ready && !compact && p && <ProgressBar className="mt-2 max-w-56" value={pct(p.viewed.length, doc.pageCount)} tone={p.viewed.length >= doc.pageCount ? "good" : "accent"} />}
       </div>
       <div onClick={(e) => e.stopPropagation()}>
-        <Menu trigger={<span className="size-8 grid place-items-center rounded-lg text-muted opacity-0 group-hover:opacity-100 touch:opacity-100 hover:bg-bg-2 cursor-pointer transition"><MoreHorizontal className="size-4" /></span>}>
+        <Menu label={`File actions: ${doc.title}`} trigger={<span className="size-8 grid place-items-center rounded-lg text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100 hover:bg-bg-2 cursor-pointer transition"><MoreHorizontal className="size-4" /></span>}>
           {(close) => (
             <>
               <MenuItem icon={<Pencil className="size-4" />} onClick={() => { close(); setTitle(doc.title); setEditing(true); }}>Rename</MenuItem>
@@ -754,6 +754,7 @@ function ShareCourse({ courseId }: { courseId: string }) {
   const [chats, setChats] = useState(false);
   const [notes, setNotes] = useState(false);
   const add = useMutation({
+    meta: { inlineError: true }, // shown next to the button, not as a toast
     mutationFn: (file: File) => api.importExplanations(courseId, file),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: keys.course(courseId) });

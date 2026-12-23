@@ -117,6 +117,7 @@ function CourseCard({ course: c, index }: { course: CourseSummary; index: number
         <div className="relative flex items-start justify-between">
           <span className="text-[11px] font-bold tracking-wider uppercase text-white/85">{c.code || "Course"}</span>
           <Menu
+            label={`Course actions: ${c.name}`}
             trigger={
               <span className="size-8 grid place-items-center rounded-lg text-white/80 hover:bg-white/15">
                 <MoreHorizontal className="size-4" />

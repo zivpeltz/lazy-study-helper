@@ -172,9 +172,9 @@ function ReaderInner() {
   useEffect(() => {
     setHover(null);
     setPinned(null);
-    if (!doc) return;
+    if (!doc?.pageCount) return;
     const t = setTimeout(() => {
-      api.markViewed(courseId, docId, page).then(() => qc.invalidateQueries({ queryKey: keys.course(courseId) }));
+      api.markViewed(courseId, docId, page).then(() => qc.invalidateQueries({ queryKey: keys.course(courseId) }), () => {});
     }, 700);
     return () => clearTimeout(t);
   }, [page, doc, courseId, docId, qc]);
@@ -199,6 +199,8 @@ function ReaderInner() {
       const t = e.target as HTMLElement;
       if (t.closest("input, textarea, select, [contenteditable]") || e.metaKey || e.ctrlKey || e.altKey) return;
       if (document.querySelector("[role=dialog], .fixed.inset-0.z-50")) return;
+      // Space and Enter press a focused button or link: they don't turn the page.
+      if ((e.key === " " || e.key === "Enter") && t.closest("button, a, [role=button], [role=tab], [role=menuitem]")) return;
       if (e.key === "ArrowRight" || e.key === "j" || e.key === "PageDown" || e.key === " ") {
         e.preventDefault();
         go(page + 1);
@@ -351,7 +353,7 @@ function ReaderInner() {
             <>
               <UsageMeter compact />
               <JobsTray />
-              <Menu trigger={<span role="button" aria-label="More" className="size-9 grid place-items-center rounded-xl text-ink-2 hover:bg-bg-2 cursor-pointer"><MoreHorizontal className="size-[18px]" /></span>}>
+              <Menu label="More" trigger={<span className="size-9 grid place-items-center rounded-xl text-ink-2 hover:bg-bg-2 cursor-pointer"><MoreHorizontal className="size-[18px]" /></span>}>
                 {(close) => (
                   <>
                     <MenuItem icon={<Zap className={cx("size-4", autoExplain && hasKey && "fill-current text-accent-ink")} />} onClick={() => (close(), setAutoExplain(!autoExplain))}>

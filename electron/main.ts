@@ -108,9 +108,10 @@ function createWindow() {
   win.once("ready-to-show", () => win?.show());
 
   // Links to anything but the app itself open in your normal browser.
-  const isApp = (url: string) => url.startsWith(serverUrl);
+  const isApp = (url: string) => url === serverUrl || url.startsWith(`${serverUrl}/`);
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (!isApp(url) && /^https?:/.test(url)) shell.openExternal(url);
+    // The app's own files ("Open PDF") open in the browser too: it reads them from this server.
+    if ((!isApp(url) || url.startsWith(`${serverUrl}/api/`)) && /^https?:/.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
   win.webContents.on("will-navigate", (e, url) => {
@@ -123,7 +124,11 @@ function createWindow() {
 }
 
 app.on("second-instance", () => {
-  if (!win) return;
+  // macOS keeps the app running with no window: opening it again brings one back.
+  if (!win) {
+    if (serverUrl) createWindow();
+    return;
+  }
   if (win.isMinimized()) win.restore();
   win.focus();
 });

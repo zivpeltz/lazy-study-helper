@@ -145,7 +145,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="ml-auto flex items-center gap-1">
             {/* The links above are hidden on narrow screens: reach them from here. */}
             <div className="md:hidden">
-              <Menu trigger={<span className="size-9 grid place-items-center rounded-xl text-ink-2 hover:bg-bg-2 cursor-pointer" aria-label="Menu" role="button"><MenuIcon className="size-[18px]" /></span>}>
+              <Menu label="Menu" trigger={<span className="size-9 grid place-items-center rounded-xl text-ink-2 hover:bg-bg-2 cursor-pointer"><MenuIcon className="size-[18px]" /></span>}>
                 {(close) => (
                   <>
                     <MenuItem icon={<Library className="size-4" />} onClick={() => (close(), go("/"))}>Courses</MenuItem>

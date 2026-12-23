@@ -361,6 +361,7 @@ function GenProgressBar({ courseId, docId, page }: { courseId: string; docId: st
 function TranslateTag({ courseId, docId, page, expected }: { courseId: string; docId: string; page: number; expected: string }) {
   const qc = useQueryClient();
   const tr = useMutation({
+    meta: { inlineError: true }, // shown next to the button, not as a toast
     mutationFn: () => api.translateExplanation(courseId, docId, page),
     onSuccess: (res) => {
       qc.setQueryData(keys.explanation(courseId, docId, page), res);

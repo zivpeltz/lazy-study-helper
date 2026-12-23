@@ -14,7 +14,7 @@ export function NotesPanel({ courseId, docId, page }: { courseId: string; docId:
   const [text, setText] = useState("");
   const [state, setState] = useState<"idle" | "saving" | "saved">("idle");
   // What still needs saving, with the slide it belongs to (it may be left before the save runs).
-  const pending = useRef<{ page: number; text: string } | null>(null);
+  const pending = useRef<{ courseId: string; docId: string; page: number; text: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const flush = async () => {
@@ -25,8 +25,8 @@ export function NotesPanel({ courseId, docId, page }: { courseId: string; docId:
     pending.current = null;
     setState("saving");
     try {
-      const saved = await api.saveNote(courseId, docId, p.page, p.text);
-      qc.setQueryData<Record<string, SlideNote>>(notesKey(courseId, docId), (old) => {
+      const saved = await api.saveNote(p.courseId, p.docId, p.page, p.text);
+      qc.setQueryData<Record<string, SlideNote>>(notesKey(p.courseId, p.docId), (old) => {
         const next = { ...(old ?? {}) };
         if (saved) next[String(p.page)] = saved;
         else delete next[String(p.page)];
@@ -50,7 +50,7 @@ export function NotesPanel({ courseId, docId, page }: { courseId: string; docId:
 
   const onChange = (v: string) => {
     setText(v);
-    pending.current = { page, text: v };
+    pending.current = { courseId, docId, page, text: v };
     setState("idle");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), 700);

@@ -28,6 +28,8 @@ test.describe("swiping slides", () => {
     const c = await slideCenter(page);
     await gesture(cdp, [{ x: c.x + 120, y: c.y }], [{ x: c.x - 120, y: c.y + 10 }]);
     await expect(page).toHaveURL(/p=4/);
+    // Swipe back once slide 4 is on screen, as a person would (under load it can take a moment).
+    await expect(page.locator('img[alt="Slide 4"]')).toHaveClass(/opacity-100/);
     await gesture(cdp, [{ x: c.x - 120, y: c.y }], [{ x: c.x + 120, y: c.y }]);
     await expect(page).toHaveURL(/p=3/);
   });

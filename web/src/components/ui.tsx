@@ -279,7 +279,8 @@ export function EmptyState({ icon, mascot, title, children, action }: { icon?: R
 
 /** A dropdown menu. It is drawn above the page (in a portal), so no card or scroll area can cut it off,
  * and it opens upward, or shifts left, when there isn't room below or to the right. */
-export function Menu({ trigger, children }: { trigger: ReactNode; children: (close: () => void) => ReactNode }) {
+/** `label` names the trigger for screen readers (it is usually just an icon). */
+export function Menu({ trigger, label, children }: { trigger: ReactNode; label: string; children: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const pop = useRef<HTMLDivElement>(null);
@@ -329,7 +330,19 @@ export function Menu({ trigger, children }: { trigger: ReactNode; children: (clo
   return (
     <div ref={ref} className="relative">
       <div
+        role="button"
+        tabIndex={0}
+        aria-label={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-accent"
         onClick={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setOpen((o) => !o);
+        }}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" && e.key !== " ") return;
           e.preventDefault();
           e.stopPropagation();
           setOpen((o) => !o);

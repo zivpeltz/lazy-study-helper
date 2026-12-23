@@ -42,6 +42,7 @@ function OtherLanguageBanner({ courseId }: { courseId: string }) {
   const g = useGlossary(courseId);
   const aiReady = Boolean(useSettings().data?.aiReady);
   const translate = useMutation({
+    meta: { inlineError: true }, // shown next to the button, not as a toast
     mutationFn: () => api.translateGlossary(courseId),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.glossary(courseId) }),
   });
