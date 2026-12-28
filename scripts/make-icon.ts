@@ -4,25 +4,24 @@
 import fs from "node:fs";
 import { createCanvas, loadImage } from "@napi-rs/canvas";
 
-const SIZE = 1024;
+/** Draws the SVG at exactly this size, which is sharper than shrinking a big picture of it. */
+async function render(svgFile: string, size: number, out: string) {
+  const svg = fs.readFileSync(svgFile, "utf8").replace("<svg ", `<svg width="${size}" height="${size}" `);
+  const c = createCanvas(size, size);
+  c.getContext("2d").drawImage(await loadImage(Buffer.from(svg)), 0, 0, size, size);
+  fs.writeFileSync(out, c.toBuffer("image/png"));
+}
 
-const svg = fs.readFileSync("web/public/logo.svg", "utf8").replace("<svg ", `<svg width="${SIZE}" height="${SIZE}" `);
-const logo = await loadImage(Buffer.from(svg));
+const LOGO = "web/public/logo.svg";
+// The logo's detail turns to mush at 32 px and less, so those sizes have a simpler drawing.
+const SMALL = "build/icon-small.svg";
 
-const c = createCanvas(SIZE, SIZE);
-const g = c.getContext("2d");
-g.drawImage(logo, 0, 0, SIZE, SIZE);
-
-fs.mkdirSync("build/icons", { recursive: true });
-fs.writeFileSync("build/icon.png", c.toBuffer("image/png"));
+await render(LOGO, 1024, "build/icon.png");
 console.log("build/icon.png");
 
 // Linux icon themes look up fixed sizes (hicolor has no 1024×1024), so ship the usual ones.
-for (const size of [16, 24, 32, 48, 64, 128, 256, 512]) {
-  const small = createCanvas(size, size);
-  const sg = small.getContext("2d");
-  sg.imageSmoothingQuality = "high";
-  sg.drawImage(c, 0, 0, size, size);
-  fs.writeFileSync(`build/icons/${size}x${size}.png`, small.toBuffer("image/png"));
+fs.mkdirSync("build/icons", { recursive: true });
+for (const size of [16, 24, 32, 48, 64, 96, 128, 256, 512]) {
+  await render(size <= 32 ? SMALL : LOGO, size, `build/icons/${size}x${size}.png`);
 }
 console.log("build/icons/*.png");
