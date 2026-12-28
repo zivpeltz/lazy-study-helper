@@ -1,0 +1,355 @@
+{
+ "search": {
+  "queue": [
+   {
+    "kind": "term",
+    "termId": "t-queue",
+    "title": "Queue · תור",
+    "docId": "graphs",
+    "page": 2,
+    "snippet": "First in, first out list.",
+    "score": 2.507237
+   },
+   {
+    "kind": "note",
+    "docId": "graphs",
+    "docTitle": "Lecture 1 - Graphs",
+    "page": 2,
+    "title": "Note on slide 2",
+    "snippet": "Remember: the queue is what makes BFS shortest-path",
+    "score": 2.12773
+   },
+   {
+    "kind": "slide",
+    "docId": "graphs",
+    "docTitle": "Lecture 1 - Graphs",
+    "page": 2,
+    "title": "BFS",
+    "snippet": "Breadth first search Visits the vertices level by level using a queue BFS explores in rings. It keeps a queue , so the distance d(v) is right the first time.",
+    "score": 1.616657
+   },
+   {
+    "kind": "material",
+    "docId": "book",
+    "docTitle": "Algorithms book",
+    "page": 2,
+    "title": "Queues",
+    "snippet": "A queue holds the vertices waiting for the search.",
+    "score": 0.774541
+   },
+   {
+    "kind": "material",
+    "docId": "book",
+    "docTitle": "Algorithms book",
+    "page": 1,
+    "title": "Searching graphs",
+    "snippet": "Breadth first search uses a queue to visit vertices in order of distance.",
+    "score": 0.456003
+   },
+   {
+    "kind": "material",
+    "docId": "book",
+    "docTitle": "Algorithms book",
+    "page": 3,
+    "title": "Search order",
+    "snippet": "The search visits each vertex once; the queue never holds one twice.",
+    "score": 0.456003
+   }
+  ],
+  "breadth first search": [
+   {
+    "kind": "slide",
+    "docId": "graphs",
+    "docTitle": "Lecture 1 - Graphs",
+    "page": 2,
+    "title": "BFS",
+    "snippet": "Breadth first search Visits the vertices level by level using a queue BFS explores in rings. It keeps a queue , so the distance d(v) is right the first time.",
+    "score": 5.329023
+   },
+   {
+    "kind": "slide",
+    "docId": "graphs",
+    "docTitle": "Lecture 1 - Graphs",
+    "page": 3,
+    "title": "DFS",
+    "snippet": "Depth first search Goes deep with a stack, then backtracks DFS follows one path to its end. A stack remembers where to return.",
+    "score": 3.010436
+   },
+   {
+    "kind": "material",
+    "docId": "book",
+    "docTitle": "Algorithms book",
+    "page": 1,
+    "title": "Searching graphs",
+    "snippet": "Breadth first search uses a queue to visit vertices in order of distance.",
+    "score": 2.019293
+   },
+   {
+    "kind": "term",
+    "termId": "t-queue",
+    "title": "Queue · תור",
+    "docId": "graphs",
+    "page": 2,
+    "snippet": "First in, first out list.",
+    "score": 1.956991
+   },
+   {
+    "kind": "term",
+    "termId": "t-stack",
+    "title": "Stack",
+    "docId": "graphs",
+    "page": 3,
+    "snippet": "Last in, first out list.",
+    "score": 1.616645
+   },
+   {
+    "kind": "material",
+    "docId": "book",
+    "docTitle": "Algorithms book",
+    "page": 8,
+    "title": "Stacks",
+    "snippet": "Depth first search keeps a stack of vertices.",
+    "score": 0.982668
+   }
+  ],
+  "trees": [
+   {
+    "kind": "material",
+    "docId": "notes2",
+    "docTitle": "Trees summary",
+    "page": 1,
+    "title": "Trees summary",
+    "snippet": "סיכום על עצים: החיפוש בעץ מתחיל בשורש. Search a tree from its root with a stack.",
+    "score": 1.080278
+   }
+  ],
+  "חיפוש בעץ": [
+   {
+    "kind": "slide",
+    "docId": "hebrew",
+    "docTitle": "הרצאה 2 - עצים",
+    "page": 2,
+    "title": "חיפוש בעץ",
+    "snippet": "חיפוש בעץ החיפוש יורד מהשורש אל העלים",
+    "score": 5.391067
+   },
+   {
+    "kind": "term",
+    "termId": "t-root",
+    "title": "שורש · Root",
+    "docId": "hebrew",
+    "page": 1,
+    "snippet": "הצומת העליון בעץ.",
+    "score": 2.268764
+   },
+   {
+    "kind": "material",
+    "docId": "notes2",
+    "docTitle": "Trees summary",
+    "page": 1,
+    "title": "Trees summary",
+    "snippet": "סיכום על עצים: החיפוש בעץ מתחיל בשורש. Search a tree from its root with a stack.",
+    "score": 2.160556
+   }
+  ],
+  "בשורש": [
+   {
+    "kind": "term",
+    "termId": "t-root",
+    "title": "שורש · Root",
+    "docId": "hebrew",
+    "page": 1,
+    "snippet": "הצומת העליון בעץ.",
+    "score": 2.352469
+   },
+   {
+    "kind": "material",
+    "docId": "notes2",
+    "docTitle": "Trees summary",
+    "page": 1,
+    "title": "Trees summary",
+    "snippet": "סיכום על עצים: החיפוש בעץ מתחיל בשורש. Search a tree from its root with a stack.",
+    "score": 2.160556
+   },
+   {
+    "kind": "slide",
+    "docId": "hebrew",
+    "docTitle": "הרצאה 2 - עצים",
+    "page": 1,
+    "title": "עץ בינארי",
+    "snippet": "עצים בינאריים לכל צומת לכל היותר שני בנים לכל צומת עד שני בנים. העץ מתחיל בשורש ומסתיים בעלים.",
+    "score": 1.955883
+   },
+   {
+    "kind": "slide",
+    "docId": "hebrew",
+    "docTitle": "הרצאה 2 - עצים",
+    "page": 2,
+    "title": "חיפוש בעץ",
+    "snippet": "חיפוש בעץ החיפוש יורד מהשורש אל העלים",
+    "score": 1.526843
+   }
+  ],
+  "the": [],
+  "": [],
+  "zebra": []
+ },
+ "limited": [
+  {
+   "kind": "slide",
+   "docId": "graphs",
+   "docTitle": "Lecture 1 - Graphs",
+   "page": 3,
+   "title": "DFS",
+   "snippet": "Depth first search Goes deep with a stack, then backtracks DFS follows one path to its end. A stack remembers where to return.",
+   "score": 1.877677
+  },
+  {
+   "kind": "slide",
+   "docId": "graphs",
+   "docTitle": "Lecture 1 - Graphs",
+   "page": 2,
+   "title": "BFS",
+   "snippet": "Breadth first search Visits the vertices level by level using a queue BFS explores in rings. It keeps a queue , so the distance d(v) is right the first time.",
+   "score": 1.734561
+  }
+ ],
+ "slides": [
+  {
+   "docId": "graphs",
+   "docTitle": "Lecture 1 - Graphs",
+   "page": 3,
+   "title": "DFS",
+   "score": 4.105886
+  },
+  {
+   "docId": "graphs",
+   "docTitle": "Lecture 1 - Graphs",
+   "page": 2,
+   "title": "BFS",
+   "score": 3.351219
+  }
+ ],
+ "retrieve": [
+  {
+   "id": "b4",
+   "doc": "book",
+   "score": 2.05892
+  },
+  {
+   "id": "b2",
+   "doc": "book",
+   "score": 1.609471
+  },
+  {
+   "id": "b1",
+   "doc": "book",
+   "score": 1.130886
+  },
+  {
+   "id": "n1",
+   "doc": "notes2",
+   "score": 0.833354
+  }
+ ],
+ "retrieveSection": [
+  {
+   "id": "b4",
+   "score": 1.447473
+  },
+  {
+   "id": "n1",
+   "score": 1.166695
+  }
+ ],
+ "retrieveRange": [
+  {
+   "id": "b4",
+   "score": 2.460705
+  }
+ ],
+ "exams": {
+  "exams": [
+   {
+    "docId": "exam",
+    "title": "Exam 2024",
+    "questions": [
+     {
+      "n": "1",
+      "page": 1,
+      "text": "Question 1\nRun breadth first search from vertex A and show the queue.",
+      "matches": [
+       {
+        "docId": "graphs",
+        "docTitle": "Lecture 1 - Graphs",
+        "page": 2,
+        "slideTitle": "BFS",
+        "score": 6.94568
+       }
+      ]
+     },
+     {
+      "n": "2",
+      "page": 1,
+      "text": "Question 2\nExplain how depth first search backtracks with a stack.",
+      "matches": [
+       {
+        "docId": "graphs",
+        "docTitle": "Lecture 1 - Graphs",
+        "page": 3,
+        "slideTitle": "DFS",
+        "score": 10.288766
+       }
+      ]
+     }
+    ]
+   }
+  ],
+  "byDeck": [
+   {
+    "docId": "graphs",
+    "title": "Lecture 1 - Graphs",
+    "questions": 2
+   }
+  ]
+ },
+ "quiz": [
+  {
+   "id": "graphs:2",
+   "docId": "graphs",
+   "docTitle": "Lecture 1 - Graphs",
+   "sectionId": "s1",
+   "page": 2,
+   "slideTitle": "BFS",
+   "question": "Why a queue?",
+   "answer": "First in, first out keeps the levels in order."
+  },
+  {
+   "id": "graphs:3",
+   "docId": "graphs",
+   "docTitle": "Lecture 1 - Graphs",
+   "sectionId": "s1",
+   "page": 3,
+   "slideTitle": "DFS",
+   "question": "What does DFS use?",
+   "answer": "A stack."
+  },
+  {
+   "id": "hebrew:1",
+   "docId": "hebrew",
+   "docTitle": "הרצאה 2 - עצים",
+   "sectionId": "s2",
+   "page": 1,
+   "slideTitle": "עץ בינארי",
+   "question": "כמה בנים יש לצומת?",
+   "answer": "לכל היותר שניים."
+  }
+ ],
+ "quizDeck": [
+  "graphs:2",
+  "graphs:3"
+ ],
+ "quizSection": [
+  "hebrew:1"
+ ]
+}

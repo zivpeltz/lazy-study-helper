@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, CloudDownload, FolderOpen, BookOpen, Presentation, Sparkles, MoreHorizontal, Trash2 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, can } from "../lib/api";
 import { keys } from "../lib/hooks";
 import { courseByline, cx, hueStyle, pct, plural, timeAgo, LANGUAGES } from "../lib/util";
 import { Button, EmptyState, Field, Input, Menu, MenuItem, Modal, ProgressBar, Select, Spinner } from "../components/ui";
@@ -37,20 +37,24 @@ export function Library() {
           <p className="text-muted mt-2">Pick up where you left off, or bring in a new course.</p>
         </div>
         <div className="flex gap-2">
-          <label title="Open a course a classmate exported (.lshcourse)">
+          {can.importCourse && <label title="Open a course a classmate exported (.lshcourse)">
             <input type="file" accept=".lshcourse,.zip" className="hidden" onChange={(e) => openFile(e.target.files?.[0])} disabled={importing} />
             <span className="inline-flex">
               <Button loading={importing} icon={<FolderOpen className="size-4" />} onClick={(e) => (e.currentTarget.parentElement?.previousElementSibling as HTMLInputElement | null)?.click()}>
                 Open course file
               </Button>
             </span>
-          </label>
-          <Link to="/import">
-            <Button icon={<CloudDownload className="size-4" />}>Import from Drive</Button>
-          </Link>
-          <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
-            New course
-          </Button>
+          </label>}
+          {can.driveImport && (
+            <Link to="/import">
+              <Button icon={<CloudDownload className="size-4" />}>Import from Drive</Button>
+            </Link>
+          )}
+          {can.editCourse && (
+            <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setCreating(true)}>
+              New course
+            </Button>
+          )}
         </div>
       </div>
 
@@ -76,19 +80,21 @@ function Welcome({ onCreate }: { onCreate: () => void }) {
   return (
     <div className="rounded-[28px] border border-line bg-surface shadow-card overflow-hidden">
       <EmptyState mascot="sleepy" title="Behind on a course? Let's fix that.">
-        Add the lecture slides and the AI explains every slide next to it: what it means, what to look at, and where the book covers it.
+        {can.explain
+          ? "Add the lecture slides and the AI explains every slide next to it: what it means, what to look at, and where the book covers it."
+          : "Open a course file (.lshcourse) exported from the app on a computer, with its slides and explanations."}
       </EmptyState>
       <div className="grid sm:grid-cols-2 gap-4 px-6 pb-8 max-w-3xl mx-auto">
-        <button onClick={onCreate} className="text-left rounded-2xl border border-line-2 p-5 hover:border-accent hover:bg-accent-soft/40 transition group">
+        {can.editCourse && <button onClick={onCreate} className="text-left rounded-2xl border border-line-2 p-5 hover:border-accent hover:bg-accent-soft/40 transition group">
           <Presentation className="size-6 text-accent mb-3" />
           <div className="font-semibold">Upload slides</div>
           <div className="text-sm text-muted mt-1">Create a course and drop in PDF or PowerPoint decks, plus any book or summary you have.</div>
-        </button>
-        <Link to="/import" className="text-left rounded-2xl border border-line-2 p-5 hover:border-accent hover:bg-accent-soft/40 transition">
+        </button>}
+        {can.driveImport && <Link to="/import" className="text-left rounded-2xl border border-line-2 p-5 hover:border-accent hover:bg-accent-soft/40 transition">
           <CloudDownload className="size-6 text-accent mb-3" />
           <div className="font-semibold">Import a Google Drive folder</div>
           <div className="text-sm text-muted mt-1">Paste the course's shared folder link. The AI sorts lectures, readings and homework for you.</div>
-        </Link>
+        </Link>}
       </div>
     </div>
   );
@@ -116,7 +122,7 @@ function CourseCard({ course: c, index }: { course: CourseSummary; index: number
         <div className="absolute inset-0 opacity-25" style={{ backgroundImage: "radial-gradient(circle at 85% 20%, white 0, transparent 45%)" }} />
         <div className="relative flex items-start justify-between">
           <span className="text-[11px] font-bold tracking-wider uppercase text-white/85">{c.code || "Course"}</span>
-          <Menu
+          {can.editCourse && <Menu
             label={`Course actions: ${c.name}`}
             trigger={
               <span className="size-8 grid place-items-center rounded-lg text-white/80 hover:bg-white/15">
@@ -136,7 +142,7 @@ function CourseCard({ course: c, index }: { course: CourseSummary; index: number
                 Delete course
               </MenuItem>
             )}
-          </Menu>
+          </Menu>}
         </div>
         <BookOpen className="absolute right-5 bottom-3 size-10 text-white/20" />
       </div>

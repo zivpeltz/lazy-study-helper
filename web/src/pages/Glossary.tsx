@@ -1,7 +1,7 @@
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, BookA, Languages } from "lucide-react";
-import { api } from "../lib/api";
+import { api, can } from "../lib/api";
 import { keys, useSettings } from "../lib/hooks";
 import { hueStyle, plural } from "../lib/util";
 import { Button } from "../components/ui";
@@ -30,7 +30,7 @@ export function GlossaryPage() {
         </div>
       </div>
       <OtherLanguageBanner courseId={courseId} />
-      <GlossaryList courseId={courseId} editable />
+      <GlossaryList courseId={courseId} editable={can.editCourse} />
     </div>
   );
 }
@@ -47,7 +47,7 @@ function OtherLanguageBanner({ courseId }: { courseId: string }) {
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.glossary(courseId) }),
   });
   const lang = g.data?.language;
-  if (!lang?.otherIds.length) return null;
+  if (!can.explain || !lang?.otherIds.length) return null;
   const n = lang.otherIds.length;
   return (
     <div className="mb-5 rounded-2xl border border-warn/30 bg-warn/10 px-4 py-3 flex items-center gap-3 flex-wrap">

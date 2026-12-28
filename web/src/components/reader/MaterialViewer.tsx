@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight, ExternalLink, Quote } from "lucide-react";
-import { api, docFileUrl, pageImage } from "../../lib/api";
+import { api } from "../../lib/api";
 import { keys } from "../../lib/hooks";
 import { Modal, IconButton, PageImage, Spinner } from "../ui";
 import type { TextBlock } from "../../../../shared/types";
@@ -50,6 +50,7 @@ export function MaterialViewer({ target, onClose }: { target: MaterialTarget | n
   if (!target) return null;
   const doc = q.data?.doc;
   const total = doc?.pageCount ?? 1;
+  const fileUrl = doc?.kind === "pdf" ? api.docFileUrl(target.courseId, target.docId) : null;
 
   return (
     <Modal
@@ -62,8 +63,8 @@ export function MaterialViewer({ target, onClose }: { target: MaterialTarget | n
           <span>
             Page {page} of {total}
           </span>
-          {doc && doc.kind === "pdf" && (
-            <a className="inline-flex items-center gap-1 text-accent-ink hover:underline" href={`${docFileUrl(target.courseId, target.docId)}#page=${page}`} target="_blank" rel="noreferrer">
+          {fileUrl && (
+            <a className="inline-flex items-center gap-1 text-accent-ink hover:underline" href={`${fileUrl}#page=${page}`} target="_blank" rel="noreferrer">
               Open PDF <ExternalLink className="size-3.5" />
             </a>
           )}
@@ -83,7 +84,7 @@ export function MaterialViewer({ target, onClose }: { target: MaterialTarget | n
       ) : doc.kind === "pdf" ? (
         <div className="relative mx-auto w-full max-w-3xl">
           <div className="relative bg-white rounded-xl overflow-hidden ring-1 ring-line shadow-card" style={{ aspectRatio: info ? `${info.width}/${info.height}` : "0.7" }}>
-            <PageImage src={pageImage(target.courseId, target.docId, page, 1200)} className="absolute inset-0 size-full object-contain" />
+            <PageImage courseId={target.courseId} docId={target.docId} page={page} width={1200} className="absolute inset-0 size-full object-contain" />
             {highlights.map((b) => (
               <div
                 key={b.id}

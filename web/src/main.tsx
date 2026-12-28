@@ -11,6 +11,7 @@ import { Settings } from "./pages/Settings";
 import { GlossaryPage } from "./pages/Glossary";
 import { DriveImport } from "./pages/DriveImport";
 import { StudyPage } from "./pages/Study";
+import { can } from "./lib/api";
 import { ErrorToast, showError } from "./components/ErrorToast";
 
 const queryClient = new QueryClient({
@@ -30,7 +31,7 @@ createRoot(document.getElementById("root")!).render(
           <Route path="/c/:courseId/glossary" element={<Shell><GlossaryPage /></Shell>} />
           <Route path="/c/:courseId/study" element={<Shell><StudyPage /></Shell>} />
           <Route path="/settings" element={<Shell><Settings /></Shell>} />
-          <Route path="/import" element={<Shell><DriveImport /></Shell>} />
+          {can.driveImport && <Route path="/import" element={<Shell><DriveImport /></Shell>} />}
           <Route path="*" element={<Shell><Library /></Shell>} />
         </Routes>
       </BrowserRouter>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Gauge } from "lucide-react";
-import { api } from "../lib/api";
+import { api, can } from "../lib/api";
 import { cx } from "../lib/util";
 
 export const usageKey = ["plan-usage"] as const;
@@ -31,7 +31,7 @@ function resetIn(ts: number | null): string {
 
 /** How much of the Claude subscription's usage limits is used, as Claude Code last reported it. */
 export function UsageMeter({ compact = false }: { compact?: boolean }) {
-  const q = useQuery({ queryKey: usageKey, queryFn: api.planUsage, refetchInterval: 20_000 });
+  const q = useQuery({ queryKey: usageKey, queryFn: api.planUsage, refetchInterval: 20_000, enabled: can.aiSettings });
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {

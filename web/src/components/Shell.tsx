@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { Moon, Sun, Settings, CloudDownload, Library, Activity, X, KeyRound, CheckCircle2, AlertCircle, Menu as MenuIcon } from "lucide-react";
 import { useJobs, useSettings } from "../lib/hooks";
-import { api } from "../lib/api";
+import { api, can, hasJobs } from "../lib/api";
 import { cx, money } from "../lib/util";
 import { IconButton, Menu, MenuItem, ProgressBar } from "./ui";
 import { UsageMeter } from "./UsageMeter";
@@ -53,7 +53,7 @@ export function JobsTray() {
   const [open, setOpen] = useState(false);
   const running = jobs.filter((j) => j.status === "running");
   const recent = jobs.slice(0, 8);
-  if (!jobs.length) return null;
+  if (!hasJobs || !jobs.length) return null;
   return (
     <div className="relative">
       <button
@@ -108,7 +108,7 @@ export function JobsTray() {
 
 export function KeyBanner() {
   const { data } = useSettings();
-  if (!data || data.aiReady) return null;
+  if (!can.aiSettings || !data || data.aiReady) return null;
   return (
     <div className="mx-auto max-w-6xl px-6 mt-4">
       <Link
@@ -138,9 +138,11 @@ export function Shell({ children }: { children: ReactNode }) {
             <NavLink to="/" end className={nav}>
               <Library className="size-4" /> Courses
             </NavLink>
-            <NavLink to="/import" className={nav}>
-              <CloudDownload className="size-4" /> Import from Drive
-            </NavLink>
+            {can.driveImport && (
+              <NavLink to="/import" className={nav}>
+                <CloudDownload className="size-4" /> Import from Drive
+              </NavLink>
+            )}
           </nav>
           <div className="ml-auto flex items-center gap-1">
             {/* The links above are hidden on narrow screens: reach them from here. */}
@@ -149,7 +151,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 {(close) => (
                   <>
                     <MenuItem icon={<Library className="size-4" />} onClick={() => (close(), go("/"))}>Courses</MenuItem>
-                    <MenuItem icon={<CloudDownload className="size-4" />} onClick={() => (close(), go("/import"))}>Import from Drive</MenuItem>
+                    {can.driveImport && <MenuItem icon={<CloudDownload className="size-4" />} onClick={() => (close(), go("/import"))}>Import from Drive</MenuItem>}
                   </>
                 )}
               </Menu>

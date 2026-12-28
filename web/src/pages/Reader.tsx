@@ -19,7 +19,7 @@ import {
   NotebookPen,
   MoreHorizontal,
 } from "lucide-react";
-import { api, pageImage, type ExplainedList } from "../lib/api";
+import { api, can, type ExplainedList } from "../lib/api";
 import { keys, useJobs, useLocalStorage, useSettings, useWindowSize } from "../lib/hooks";
 import { cx, hueStyle, money, pct } from "../lib/util";
 import { Button, IconButton, Kbd, Menu, MenuItem, Modal, PageImage, ProgressBar, Spinner, EmptyState } from "../components/ui";
@@ -113,7 +113,7 @@ function ReaderInner() {
   const [params, setParams] = useSearchParams();
   const qc = useQueryClient();
   const settings = useSettings().data;
-  const hasKey = Boolean(settings?.aiReady);
+  const hasKey = can.explain && Boolean(settings?.aiReady);
   useJobs();
 
   const docQ = useQuery({ queryKey: keys.doc(courseId, docId), queryFn: () => api.doc(courseId, docId) });
@@ -136,7 +136,8 @@ function ReaderInner() {
     [pageCount, setParams],
   );
 
-  const [tab, setTab] = useLocalStorage<Tab>("lsh-tab", "explain");
+  const [savedTab, setTab] = useLocalStorage<Tab>("lsh-tab", "explain");
+  const tab = savedTab === "ask" && !can.ask ? "explain" : savedTab;
   const [railOpen, setRailOpen] = useLocalStorage("lsh-rail", true);
   const [autoExplain, setAutoExplain] = useLocalStorage("lsh-auto", true);
   const [showPointers, setShowPointers] = useLocalStorage("lsh-pointers", true);
@@ -209,9 +210,9 @@ function ReaderInner() {
         go(page - 1);
       } else if (e.key === "Home") go(1);
       else if (e.key === "End") go(pageCount);
-      else if (e.key === "e") request(page);
+      else if (e.key === "e" && can.explain) request(page);
       else if (e.key === "p") setShowPointers(!showPointers);
-      else if (e.key === "a") setTab("ask");
+      else if (e.key === "a" && can.ask) setTab("ask");
       else if (e.key === "o") setTab("overview");
       else if (e.key === "x") setTab("explain");
       else if (e.key === "t") setTab("terms");
@@ -286,7 +287,8 @@ function ReaderInner() {
         key={n}
         n={n}
         active={n === page}
-        src={pageImage(courseId, docId, n, 320)}
+        courseId={courseId}
+        docId={docId}
         aspect={aspect}
         explained={Boolean(ex)}
         skippable={ex?.importance === "skippable"}
@@ -331,7 +333,7 @@ function ReaderInner() {
         </div>
 
         <div className={cx("ml-auto shrink-0 flex items-center", narrow ? "gap-1" : "gap-2")}>
-          {deckJob?.status === "running" ? (
+          {!can.explain ? null : deckJob?.status === "running" ? (
             <div className="flex items-center gap-2.5 h-9 pl-3 pr-2 rounded-xl bg-accent-soft text-accent-ink text-[13px] font-medium">
               <Sparkles className="size-4 animate-pulse" />
               <span className="tabular-nums">{narrow ? `${deckJob.done}/${deckJob.total}` : deckJob.message}</span>
@@ -356,9 +358,11 @@ function ReaderInner() {
               <Menu label="More" trigger={<span className="size-9 grid place-items-center rounded-xl text-ink-2 hover:bg-bg-2 cursor-pointer"><MoreHorizontal className="size-[18px]" /></span>}>
                 {(close) => (
                   <>
-                    <MenuItem icon={<Zap className={cx("size-4", autoExplain && hasKey && "fill-current text-accent-ink")} />} onClick={() => (close(), setAutoExplain(!autoExplain))}>
-                      {autoExplain ? "Auto explain: on" : "Auto explain: off"}
-                    </MenuItem>
+                    {can.explain && (
+                      <MenuItem icon={<Zap className={cx("size-4", autoExplain && hasKey && "fill-current text-accent-ink")} />} onClick={() => (close(), setAutoExplain(!autoExplain))}>
+                        {autoExplain ? "Auto explain: on" : "Auto explain: off"}
+                      </MenuItem>
+                    )}
                     <MenuItem icon={<Crosshair className="size-4" />} onClick={() => (close(), setShowPointers(!showPointers))}>
                       {showPointers ? "Hide pointers" : "Show pointers"}
                     </MenuItem>
@@ -372,7 +376,7 @@ function ReaderInner() {
             </>
           ) : (
             <>
-          <button
+          {can.explain && <button
             onClick={() => setAutoExplain(!autoExplain)}
             title="Explain slides automatically as you read (and a few ahead)"
             className={cx(
@@ -381,7 +385,7 @@ function ReaderInner() {
             )}
           >
             <Zap className={cx("size-4", autoExplain && hasKey && "fill-current")} /> Auto
-          </button>
+          </button>}
           <IconButton label={showPointers ? "Hide pointers (P)" : "Show pointers (P)"} onClick={() => setShowPointers(!showPointers)} className={showPointers ? "text-accent-ink" : ""}>
             <Crosshair className="size-[18px]" />
           </IconButton>
@@ -448,9 +452,9 @@ function ReaderInner() {
             </IconButton>
             <div className="hidden xl:flex items-center gap-3 ml-6 text-[11.5px] text-muted">
               <span className="flex items-center gap-1"><Kbd>←</Kbd><Kbd>→</Kbd> navigate</span>
-              <span className="flex items-center gap-1"><Kbd>E</Kbd> explain</span>
+              {can.explain && <span className="flex items-center gap-1"><Kbd>E</Kbd> explain</span>}
               <span className="flex items-center gap-1"><Kbd>1</Kbd>–<Kbd>5</Kbd> pointers</span>
-              <span className="flex items-center gap-1"><Kbd>A</Kbd> ask</span>
+              {can.ask && <span className="flex items-center gap-1"><Kbd>A</Kbd> ask</span>}
               <span className="flex items-center gap-1"><Kbd>N</Kbd> note</span>
             </div>
           </div>
@@ -483,7 +487,7 @@ function ReaderInner() {
                 ["overview", "Lecture", Compass],
                 ["terms", "Terms", BookA],
               ] as const
-            ).map(([id, label, Icon]) => (
+            ).filter(([id]) => id !== "ask" || can.ask).map(([id, label, Icon]) => (
               <button
                 key={id}
                 onClick={() => setTab(id)}
@@ -600,7 +604,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 function Thumb(p: {
   n: number;
   active: boolean;
-  src: string;
+  courseId: string;
+  docId: string;
   aspect: number;
   explained: boolean;
   skippable: boolean;
@@ -622,7 +627,7 @@ function Thumb(p: {
         )}
         style={{ aspectRatio: String(p.aspect) }}
       >
-        <PageImage src={p.src} loading="lazy" className="absolute inset-0 size-full object-cover" />
+        <PageImage courseId={p.courseId} docId={p.docId} page={p.n} width={320} loading="lazy" className="absolute inset-0 size-full object-cover" />
         {p.generating && (
           <div className="absolute inset-0 grid place-items-center bg-surface/60 backdrop-blur-[1px]">
             <Sparkles className="size-4 text-accent animate-pulse" />
@@ -668,7 +673,7 @@ function DocumentView({ courseId, docId, courseHue, courseName }: { courseId: st
           <div className="text-[14.5px] font-semibold truncate" dir="auto">{doc.title}</div>
         </div>
         <div className="ml-auto flex items-center gap-1">
-          {doc.kind === "pdf" && (
+          {doc.kind === "pdf" && can.explain && can.editCourse && (
             <Button
               variant="primary"
               size="sm"
@@ -692,7 +697,7 @@ function DocumentView({ courseId, docId, courseHue, courseName }: { courseId: st
             ? pages.map((p) => (
                 <div key={p.index} id={`pg-${p.index + 1}`}>
                   <div className="relative bg-white rounded-xl overflow-hidden ring-1 ring-line shadow-card" style={{ aspectRatio: `${p.width}/${p.height}` }}>
-                    <PageImage src={pageImage(courseId, docId, p.index + 1, 1200)} loading="lazy" className="absolute inset-0 size-full object-contain" />
+                    <PageImage courseId={courseId} docId={docId} page={p.index + 1} width={1200} loading="lazy" className="absolute inset-0 size-full object-contain" />
                   </div>
                   <div className="text-center text-xs text-muted mt-2">{p.index + 1}</div>
                 </div>

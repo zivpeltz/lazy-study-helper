@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "react-router-dom";
 import { ArrowUpCircle, CheckCircle2, AlertCircle, ExternalLink, RefreshCw, Download } from "lucide-react";
-import { api } from "../lib/api";
+import { api, can } from "../lib/api";
 import { Badge, Button, ProgressBar } from "./ui";
 import type { InstallKind, UpdateStatus } from "../../../shared/types";
 
@@ -10,7 +10,7 @@ const UPDATE_KEY = ["update"] as const;
 
 /** Checked at most every 30 minutes (the server caches GitHub's answer too). */
 export function useUpdateInfo() {
-  return useQuery({ queryKey: UPDATE_KEY, queryFn: () => api.update(), staleTime: 30 * 60_000, retry: false, refetchOnWindowFocus: false });
+  return useQuery({ queryKey: UPDATE_KEY, queryFn: () => api.update(), staleTime: 30 * 60_000, retry: false, refetchOnWindowFocus: false, enabled: can.appUpdate });
 }
 
 const HOW: Partial<Record<InstallKind, string>> = {

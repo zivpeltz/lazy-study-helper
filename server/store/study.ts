@@ -3,6 +3,7 @@ import path from "node:path";
 import { paths } from "../config.ts";
 import { readJson, writeJson } from "./fsutil.ts";
 import { nextCardState } from "../../shared/srs.ts";
+import { nextQuizRecord } from "../../shared/study/quiz.ts";
 import type { CardGrade, CardState, QuizRecord, StudyState } from "../../shared/types.ts";
 
 const file = (courseId: string) => path.join(paths.course(courseId), "study.json");
@@ -21,11 +22,7 @@ export function reviewCard(courseId: string, cardId: string, grade: CardGrade): 
 
 export function recordQuiz(courseId: string, questionId: string, right: boolean): QuizRecord {
   const s = getStudy(courseId);
-  const r = s.quiz[questionId] ?? { right: 0, wrong: 0, lastAt: "", lastRight: false };
-  if (right) r.right++;
-  else r.wrong++;
-  r.lastRight = right;
-  r.lastAt = new Date().toISOString();
+  const r = nextQuizRecord(s.quiz[questionId], right, Date.now());
   s.quiz[questionId] = r;
   writeJson(file(courseId), s);
   return r;

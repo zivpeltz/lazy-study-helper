@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, can, hasJobs } from "./api";
 import type { JobInfo } from "../../../shared/types";
 
 export const keys = {
@@ -16,7 +16,7 @@ export const keys = {
   glossary: (c: string) => ["glossary", c] as const,
 };
 
-export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings, staleTime: 30_000 });
+export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.settings, staleTime: 30_000, enabled: can.aiSettings });
 
 /** Polls running jobs; when one finishes, refreshes the data it affects. */
 export function useJobs() {
@@ -25,6 +25,7 @@ export function useJobs() {
   const q = useQuery({
     queryKey: keys.jobs,
     queryFn: () => api.jobs(),
+    enabled: hasJobs,
     refetchInterval: (query) => ((query.state.data ?? []).some((j) => j.status === "running") ? 1000 : 4000),
   });
   useEffect(() => {

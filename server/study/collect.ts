@@ -4,12 +4,8 @@ import path from "node:path";
 import { paths } from "../config.ts";
 import { readJson } from "../store/fsutil.ts";
 import { listDocs } from "../store/courses.ts";
+import type { DeckExplanations } from "../../shared/study/quiz.ts";
 import type { DocRecord, SlideExplanation } from "../../shared/types.ts";
-
-export interface DeckExplanations {
-  doc: DocRecord;
-  explanations: SlideExplanation[];
-}
 
 export function slideDecks(courseId: string): DocRecord[] {
   return listDocs(courseId).filter((d) => d.role === "slides" && d.status === "ready");

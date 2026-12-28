@@ -29,7 +29,7 @@ import {
   ArrowUp,
   ArrowDown,
 } from "lucide-react";
-import { api, pageImage, type CourseDetail } from "../lib/api";
+import { api, can, type CourseDetail } from "../lib/api";
 import { keys, useJobs } from "../lib/hooks";
 import { ACCEPT, KIND_LABEL, LANGUAGES, ROLE_HINT, ROLE_LABEL, courseByline, cx, hueStyle, pct, plural } from "../lib/util";
 import { Badge, Button, Dropzone, EmptyState, Field, Input, inputCls, Menu, MenuItem, Modal, PageImage, ProgressBar, Segmented, Select, Spinner } from "../components/ui";
@@ -61,7 +61,7 @@ export function CoursePage() {
   const [addTo, setAddTo] = useState<{ sectionId: string | null; role: DocRole } | null>(null);
 
   useEffect(() => {
-    if (params.get("new") === "1" && data) {
+    if (params.get("new") === "1" && data && can.editCourse) {
       setNewSection(true);
       params.delete("new");
       setParams(params, { replace: true });
@@ -88,7 +88,7 @@ export function CoursePage() {
           <div className="flex items-center justify-between">
             <h2 className="font-display text-2xl font-semibold">Sections</h2>
             <div className="flex gap-2">
-              {course.source?.type === "drive" ? (
+              {!can.driveImport ? null : course.source?.type === "drive" ? (
                 <Link
                   to={`/import?courseId=${course.id}&refresh=1`}
                   title={`Look for new files in the course's Google Drive folder${course.source.checkedAt ? ` (last checked ${new Date(course.source.checkedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })})` : ""}`}
@@ -104,9 +104,11 @@ export function CoursePage() {
                   </Button>
                 </Link>
               )}
-              <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewSection(true)}>
-                New section
-              </Button>
+              {can.editCourse && (
+                <Button size="sm" variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewSection(true)}>
+                  New section
+                </Button>
+              )}
             </div>
           </div>
           {course.sections.length === 0 && (
@@ -115,12 +117,14 @@ export function CoursePage() {
                 icon={<Presentation className="size-7" />}
                 title="No sections yet"
                 action={
-                  <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewSection(true)}>
-                    Add the first lecture
-                  </Button>
+                  can.editCourse && (
+                    <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => setNewSection(true)}>
+                      Add the first lecture
+                    </Button>
+                  )
                 }
               >
-                A section is one lecture, week or topic. Add its slides and, if you have them, the matching book chapter or summary.
+                {can.editCourse && "A section is one lecture, week or topic. Add its slides and, if you have them, the matching book chapter or summary."}
               </EmptyState>
             </div>
           )}
@@ -147,16 +151,16 @@ export function CoursePage() {
                 <DocRow key={d.id} doc={d} data={data} siblings={courseWide.filter((x) => x.role === d.role)} compact />
               ))}
             </div>
-            <Dropzone compact accept={ACCEPT} title="Add book or summary" hint="PDF, Word, text" onFiles={(files) => uploadAndRefresh(files, "reading", null)} />
+            {can.upload && <Dropzone compact accept={ACCEPT} title="Add book or summary" hint="PDF, Word, text" onFiles={(files) => uploadAndRefresh(files, "reading", null)} />}
           </div>
-          <div className="rounded-3xl bg-accent-soft/60 border border-[var(--accent-line)]/30 p-5">
+          {can.upload && <div className="rounded-3xl bg-accent-soft/60 border border-[var(--accent-line)]/30 p-5">
             <div className="flex items-center gap-2 font-semibold text-accent-ink">
               <Wand2 className="size-4" /> Coming next
             </div>
             <p className="text-[13px] text-ink-2 mt-1.5">
               A homework guide that walks you through each assignment with hints, pointing back to the slides and pages that teach each step. Upload homework now and it'll be ready for it.
             </p>
-          </div>
+          </div>}
         </aside>
       </div>
 
@@ -226,9 +230,11 @@ function Hero({ data, continueAt, onSettings }: { data: CourseDetail; continueAt
             <Link to={`/c/${course.id}/glossary`} className="h-10 px-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur text-sm font-medium flex items-center gap-2 transition">
               <BookA className="size-4" /> Dictionary
             </Link>
-            <button onClick={onSettings} className="h-10 px-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur text-sm font-medium flex items-center gap-2 transition">
-              <Settings2 className="size-4" /> Course settings
-            </button>
+            {can.editCourse && (
+              <button onClick={onSettings} className="h-10 px-3 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur text-sm font-medium flex items-center gap-2 transition">
+                <Settings2 className="size-4" /> Course settings
+              </button>
+            )}
             {continueAt && (
               <Link
                 to={`/c/${course.id}/d/${continueAt.doc.id}?p=${continueAt.page}`}
@@ -301,10 +307,10 @@ function SectionCard({ data, section, index, onAdd }: { data: CourseDetail; sect
             )}
           </div>
         </div>
-        <Menu label={`Section actions: ${section.title}`} trigger={<span className="size-9 grid place-items-center rounded-xl text-muted hover:bg-bg-2 cursor-pointer"><MoreHorizontal className="size-4" /></span>}>
+        {can.editCourse && <Menu label={`Section actions: ${section.title}`} trigger={<span className="size-9 grid place-items-center rounded-xl text-muted hover:bg-bg-2 cursor-pointer"><MoreHorizontal className="size-4" /></span>}>
           {(close) => (
             <>
-              <MenuItem icon={<Plus className="size-4" />} onClick={() => { close(); onAdd("slides"); }}>Add files</MenuItem>
+              {can.upload && <MenuItem icon={<Plus className="size-4" />} onClick={() => { close(); onAdd("slides"); }}>Add files</MenuItem>}
               <MenuItem icon={<Pencil className="size-4" />} onClick={() => { close(); setTitle(section.title); setEditing(true); }}>Rename</MenuItem>
               {index > 0 && <MenuItem icon={<ArrowLeft className="size-4 rotate-90" />} onClick={() => { close(); move.mutate(index - 1); }}>Move up</MenuItem>}
               {index < data.course.sections.length - 1 && <MenuItem icon={<ArrowLeft className="size-4 -rotate-90" />} onClick={() => { close(); move.mutate(index + 1); }}>Move down</MenuItem>}
@@ -319,14 +325,14 @@ function SectionCard({ data, section, index, onAdd }: { data: CourseDetail; sect
               <MenuItem danger icon={<Trash2 className="size-4" />} onClick={() => { close(); if (confirm(`Delete "${section.title}" and its ${docs.length} files?`)) del.mutate(); }}>Delete section</MenuItem>
             </>
           )}
-        </Menu>
+        </Menu>}
       </div>
       <div className="px-3 pb-3 space-y-1">
         {ROLE_ORDER.flatMap((role) => docs.filter((d) => d.role === role)).map((d) => (
           <DocRow key={d.id} doc={d} data={data} siblings={docs.filter((x) => x.role === d.role)} />
         ))}
         {docs.length === 0 && <div className="text-sm text-muted px-3 py-2">No files yet.</div>}
-        <div className="flex gap-1.5 px-1 pt-1.5">
+        {can.upload && <div className="flex gap-1.5 px-1 pt-1.5">
           <button onClick={() => onAdd("slides")} className="h-8 px-3 rounded-lg text-[12.5px] font-medium text-muted hover:text-accent-ink hover:bg-accent-soft transition inline-flex items-center gap-1.5">
             <Plus className="size-3.5" /> Slides
           </button>
@@ -336,7 +342,7 @@ function SectionCard({ data, section, index, onAdd }: { data: CourseDetail; sect
           <button onClick={() => onAdd("homework")} className="h-8 px-3 rounded-lg text-[12.5px] font-medium text-muted hover:text-accent-ink hover:bg-accent-soft transition inline-flex items-center gap-1.5">
             <Plus className="size-3.5" /> Homework
           </button>
-        </div>
+        </div>}
       </div>
     </section>
   );
@@ -385,7 +391,7 @@ function DocRow({ doc, data, siblings, compact }: { doc: DocRecord; data: Course
     >
       {isDeck && ready && !compact ? (
         <div className="relative w-[92px] shrink-0 rounded-lg overflow-hidden border border-line bg-bg-2" style={{ aspectRatio: String(doc.aspect ?? 16 / 9) }}>
-          <PageImage src={pageImage(courseId, doc.id, 1, 320)} className="absolute inset-0 size-full object-cover" loading="lazy" />
+          <PageImage courseId={courseId} docId={doc.id} page={1} width={320} className="absolute inset-0 size-full object-cover" loading="lazy" />
         </div>
       ) : (
         <div className={cx("shrink-0 grid place-items-center rounded-xl bg-bg-2 text-ink-2", compact ? "size-9" : "size-11")}>
@@ -441,13 +447,13 @@ function DocRow({ doc, data, siblings, compact }: { doc: DocRecord; data: Course
                 </>
               )}
               {doc.role !== "slides" && !doc.hasText && <Badge tone="warn">no text found</Badge>}
-              {doc.role === "homework" && <Badge tone="accent">guide coming soon</Badge>}
+              {doc.role === "homework" && can.explain && <Badge tone="accent">guide coming soon</Badge>}
             </>
           )}
         </div>
         {isDeck && ready && !compact && p && <ProgressBar className="mt-2 max-w-56" value={pct(p.viewed.length, doc.pageCount)} tone={p.viewed.length >= doc.pageCount ? "good" : "accent"} />}
       </div>
-      <div onClick={(e) => e.stopPropagation()}>
+      {can.editCourse && <div onClick={(e) => e.stopPropagation()}>
         <Menu label={`File actions: ${doc.title}`} trigger={<span className="size-8 grid place-items-center rounded-lg text-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 touch:opacity-100 hover:bg-bg-2 cursor-pointer transition"><MoreHorizontal className="size-4" /></span>}>
           {(close) => (
             <>
@@ -471,12 +477,12 @@ function DocRow({ doc, data, siblings, compact }: { doc: DocRecord; data: Course
                 </MenuItem>
               ))}
               <div className="my-1 border-t border-line" />
-              <MenuItem icon={<RefreshCw className="size-4" />} onClick={() => { close(); redo.mutate(); }}>Re-process file</MenuItem>
+              {can.upload && <MenuItem icon={<RefreshCw className="size-4" />} onClick={() => { close(); redo.mutate(); }}>Re-process file</MenuItem>}
               <MenuItem danger icon={<Trash2 className="size-4" />} onClick={() => { close(); if (confirm(`Delete "${doc.title}"?`)) del.mutate(); }}>Delete</MenuItem>
             </>
           )}
         </Menu>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -707,7 +713,7 @@ function CourseSettingsModal({ open, onClose, data }: { open: boolean; onClose: 
             ))}
           </div>
         </Field>
-        <ShareCourse courseId={c.id} />
+        {(can.exportCourse || can.importCourse) && <ShareCourse courseId={c.id} />}
       </div>
     </Modal>
   );
@@ -766,6 +772,7 @@ function ShareCourse({ courseId }: { courseId: string }) {
   const copied = r?.matches.reduce((n, m) => n + m.copied, 0) ?? 0;
   return (
     <div className="rounded-2xl border border-line bg-surface-2 p-4 space-y-3">
+      {can.exportCourse && <>
       <div>
         <div className="text-sm font-semibold">Share with classmates</div>
         <p className="text-[12.5px] text-muted mt-1">
@@ -800,8 +807,9 @@ function ShareCourse({ courseId }: { courseId: string }) {
       <a href={api.exportUrl(courseId, { chats: mode === "full" && chats, notes, explanationsOnly: mode === "explanations" })} download className="inline-block">
         <Button size="sm" icon={<Download className="size-4" />}>Export</Button>
       </a>
+      </>}
 
-      <div className="pt-3 border-t border-line">
+      {can.importCourse && <div className="pt-3 border-t border-line">
         <div className="text-sm font-semibold">Add a classmate's explanations</div>
         <p className="text-[12.5px] text-muted mt-1">
           Open a course file someone shared: its explanations attach to the matching slides of your decks here, and to decks you add later. Your own explanations are never replaced.
@@ -842,7 +850,7 @@ function ShareCourse({ courseId }: { courseId: string }) {
             )}
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

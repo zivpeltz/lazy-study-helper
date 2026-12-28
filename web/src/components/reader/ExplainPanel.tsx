@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "../../lib/api";
+import { api, can } from "../../lib/api";
 import { Link } from "react-router-dom";
 import { Sparkles, RefreshCw, BookOpen, Eye, EyeOff, KeyRound, Lightbulb, AlertCircle, Coffee, Target, Quote, HelpCircle, Languages, ListOrdered, ChevronDown } from "lucide-react";
 import { Markdown } from "../Markdown";
@@ -41,7 +41,19 @@ export function ExplainPanel(p: Props) {
     scroller.current?.scrollTo({ top: 0 });
   }, [p.page]);
 
-  if (!p.hasKey && !e) {
+  if (!can.explain && !e && !p.loading) {
+    return (
+      <div className="p-6">
+        <div className="rounded-3xl border border-dashed border-line-2 p-8 text-center">
+          <Sparkles className="size-7 mx-auto text-accent mb-3" />
+          <h3 className="font-display text-lg font-semibold">Not explained yet</h3>
+          <p className="text-sm text-muted mt-1">Explain this slide on the computer, then export the course again.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (can.explain && !p.hasKey && !e) {
     return (
       <div className="p-6">
         <div className="rounded-3xl border border-line bg-surface-2 p-6 text-center">
@@ -122,7 +134,7 @@ export function ExplainPanel(p: Props) {
                 <BookOpen className="size-3" /> {e.citations.length} from your material
               </Badge>
             )}
-            {e.language?.mismatch && <TranslateTag courseId={p.courseId} docId={p.docId} page={p.page} expected={e.language.expected} />}
+            {can.explain && e.language?.mismatch && <TranslateTag courseId={p.courseId} docId={p.docId} page={p.page} expected={e.language.expected} />}
           </div>
           <h2 className="font-display text-[22px] font-semibold leading-snug" dir={textDir(e.slideTitle)}>
             {e.slideTitle}
@@ -134,7 +146,7 @@ export function ExplainPanel(p: Props) {
           <Markdown className="!text-[15px] font-medium">{e.tldr}</Markdown>
         </div>
 
-        {e.stub ? (
+        {e.stub ? can.explain && (
           <Button size="sm" icon={<Sparkles className="size-3.5" />} onClick={() => p.onGenerate(true)}>
             Explain anyway
           </Button>
@@ -231,9 +243,11 @@ export function ExplainPanel(p: Props) {
             {e.generatedBy?.model ?? e.usage.model} · {new Date(e.createdAt).toLocaleDateString()}
             {e.usage.costUsd ? ` · ${money(e.usage.costUsd)}` : ""}
           </span>
-          <Button size="sm" variant="ghost" loading={p.generating} icon={<RefreshCw className="size-3.5" />} onClick={() => p.onGenerate(true)}>
-            Regenerate
-          </Button>
+          {can.explain && (
+            <Button size="sm" variant="ghost" loading={p.generating} icon={<RefreshCw className="size-3.5" />} onClick={() => p.onGenerate(true)}>
+              Regenerate
+            </Button>
+          )}
         </div>
       </div>
     </div>

@@ -11,3 +11,5 @@ The built web app against the real server, with fake AI (`LSH_MOCK_AI=1`) and a 
 
 `global-setup.ts` creates the course through the API and explains slide 3; tests read its ids from
 `.e2e/state.json` through the `state` fixture. The server runs on port 4327.
+
+Unit tests (`npm test`, in `tests/unit`) cover the shared study logic and the web data layer without a browser.

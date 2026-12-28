@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Trash2, MessageCircleQuestion, Square, GalleryThumbnails } from "lucide-react";
-import { api, streamChat } from "../../lib/api";
+import { api } from "../../lib/api";
 import { keys } from "../../lib/hooks";
 import { Markdown } from "../Markdown";
 import { IconButton } from "../ui";
@@ -40,7 +40,7 @@ export function ChatPanel({ courseId, docId, page, hasKey, onGo }: { courseId: s
     const ctrl = new AbortController();
     abort.current = ctrl;
     try {
-      await streamChat(courseId, docId, page, q, (d) => setPending((p) => (p ? { ...p, a: p.a + d } : p)), ctrl.signal);
+      await api.streamChat(courseId, docId, page, q, (d) => setPending((p) => (p ? { ...p, a: p.a + d } : p)), ctrl.signal);
       await qc.invalidateQueries({ queryKey: keys.chat(courseId, docId) });
     } catch (e) {
       if (!ctrl.signal.aborted) setError(e instanceof Error ? e.message : String(e));

@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ScrollText, RefreshCw, Sparkles, ArrowRight, AlertCircle } from "lucide-react";
-import { api, type CourseDetail } from "../../lib/api";
+import { api, can, type CourseDetail } from "../../lib/api";
 import { useSettings } from "../../lib/hooks";
 import { money, plural } from "../../lib/util";
 import { Button, EmptyState, Spinner } from "../ui";
@@ -26,7 +26,7 @@ export function SummaryTab({ data }: { data: CourseDetail }) {
   const { summary, pending, missingOverview } = q.data;
   const err = update.error as Error | null;
 
-  const updateButton = (
+  const updateButton = can.explain && (
     <Button variant="primary" icon={<Sparkles className="size-4" />} loading={update.isPending} disabled={!aiReady || !pending.length} onClick={() => update.mutate(false)}>
       {summary ? `Add ${plural(pending.length, "new lecture")}` : "Build the summary"}
     </Button>
@@ -36,10 +36,12 @@ export function SummaryTab({ data }: { data: CourseDetail }) {
     return (
       <div className="rounded-3xl bg-surface border border-line shadow-card">
         <EmptyState icon={<ScrollText className="size-7" />} title="A summary that grows with the course" action={pending.length ? updateButton : undefined}>
-          {pending.length
+          {!can.explain
+            ? "This course doesn't have a summary yet. Build one on the computer, then export the course again."
+            : pending.length
             ? `Built from the lecture overviews (${plural(pending.length, "lecture")} so far), not the slides, so it's one small AI call. Each time you add lectures, only the new ones are read.`
             : "The summary is built from the lecture overviews. Open a slide deck (or use Explain all) to make its overview first."}
-          {!aiReady && <p className="mt-2">Set up an AI provider in Settings first.</p>}
+          {can.explain && !aiReady && <p className="mt-2">Set up an AI provider in Settings first.</p>}
           {err && <p className="mt-2 text-bad">{err.message}</p>}
         </EmptyState>
       </div>
@@ -48,7 +50,7 @@ export function SummaryTab({ data }: { data: CourseDetail }) {
 
   return (
     <div className="space-y-5">
-      {(pending.length > 0 || missingOverview.length > 0 || err) && (
+      {can.explain && (pending.length > 0 || missingOverview.length > 0 || err) && (
         <div className="rounded-2xl border border-line bg-surface-2 p-4 flex flex-wrap items-center gap-3 text-sm">
           <div className="flex-1 min-w-60 space-y-1">
             {pending.length > 0 && (
@@ -133,9 +135,9 @@ export function SummaryTab({ data }: { data: CourseDetail }) {
           Updated {new Date(summary.updatedAt).toLocaleDateString()} · {summary.generatedBy?.model ?? summary.usage.model}
           {summary.usage.costUsd ? ` · ${money(summary.usage.costUsd)} in all` : ""}
         </span>
-        <Button size="sm" variant="ghost" className="ml-auto" icon={<RefreshCw className="size-3.5" />} loading={update.isPending} disabled={!aiReady} onClick={() => confirm("Rewrite the whole summary from every lecture overview?") && update.mutate(true)}>
+        {can.explain && <Button size="sm" variant="ghost" className="ml-auto" icon={<RefreshCw className="size-3.5" />} loading={update.isPending} disabled={!aiReady} onClick={() => confirm("Rewrite the whole summary from every lecture overview?") && update.mutate(true)}>
           Rebuild from scratch
-        </Button>
+        </Button>}
       </div>
     </div>
   );

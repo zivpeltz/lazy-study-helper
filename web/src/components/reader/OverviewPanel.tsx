@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Compass, Sparkles, BookOpen, ListOrdered, GraduationCap, RefreshCw, AlertCircle } from "lucide-react";
-import { api } from "../../lib/api";
+import { api, can } from "../../lib/api";
 import { keys } from "../../lib/hooks";
 import { Markdown } from "../Markdown";
 import { Button, Spinner } from "../ui";
@@ -47,9 +47,9 @@ export function OverviewPanel({
               <AlertCircle className="size-4" /> {(gen.error as Error).message}
             </div>
           )}
-          <Button variant="primary" className="mt-4" disabled={!hasKey} loading={gen.isPending} icon={<Sparkles className="size-4" />} onClick={() => gen.mutate(false)}>
+          {can.explain && <Button variant="primary" className="mt-4" disabled={!hasKey} loading={gen.isPending} icon={<Sparkles className="size-4" />} onClick={() => gen.mutate(false)}>
             {gen.isPending ? "Reading the whole lecture…" : "Generate overview"}
-          </Button>
+          </Button>}
         </div>
       </div>
     );
@@ -130,15 +130,17 @@ export function OverviewPanel({
               ))}
             </div>
           ) : (
-            <p className="text-[13px] text-muted">No matching written material. Add a book or summary on the course page and regenerate.</p>
+            <p className="text-[13px] text-muted">No matching written material. {can.explain && "Add a book or summary on the course page and regenerate."}</p>
           )}
         </Block>
 
         <div className="flex items-center justify-between pt-2 border-t border-line">
           <span className="text-[11.5px] text-muted">{o.usage.model}{o.usage.costUsd ? ` · ${money(o.usage.costUsd)}` : ""}</span>
-          <Button size="sm" variant="ghost" loading={gen.isPending} icon={<RefreshCw className="size-3.5" />} onClick={() => gen.mutate(true)}>
-            Regenerate
-          </Button>
+          {can.explain && (
+            <Button size="sm" variant="ghost" loading={gen.isPending} icon={<RefreshCw className="size-3.5" />} onClick={() => gen.mutate(true)}>
+              Regenerate
+            </Button>
+          )}
         </div>
       </div>
     </div>

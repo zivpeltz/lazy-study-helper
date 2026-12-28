@@ -2,6 +2,8 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNo
 import { createPortal } from "react-dom";
 import { Loader2, X, UploadCloud, ImageOff, RotateCw } from "lucide-react";
 import { Mascot, type MascotMood } from "./Mascot";
+import { api, type PageImageRequest } from "../lib/api";
+import { holdImage } from "../lib/data/hold";
 import { cx } from "../lib/util";
 
 type Variant = "primary" | "secondary" | "ghost" | "danger" | "soft";
@@ -394,15 +396,41 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="inline-grid place-items-center min-w-5 h-5 px-1 rounded-md border border-line-2 bg-surface-2 text-[10.5px] font-semibold text-muted">{children}</kbd>;
 }
 
-/** A page image that retries by itself, then offers a reload button instead of a broken-image icon. */
-export function PageImage({ src, className, loading, alt = "", onLoad }: { src: string; className?: string; loading?: "lazy" | "eager"; alt?: string; onLoad?: () => void }) {
+/** A page of a document as an image. It retries by itself, then offers a reload button instead of
+ *  a broken-image icon, and lets go of the image when it's no longer shown. */
+export function PageImage({
+  courseId,
+  docId,
+  page,
+  width,
+  className,
+  loading,
+  alt = "",
+  onLoad,
+}: Omit<PageImageRequest, "attempt"> & { className?: string; loading?: "lazy" | "eager"; alt?: string; onLoad?: () => void }) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [url, setUrl] = useState<string | null>(null);
   useEffect(() => {
     setAttempt(0);
     setFailed(false);
-  }, [src]);
-  const url = attempt ? `${src}${src.includes("?") ? "&" : "?"}r=${attempt}-${Date.now() % 100000}` : src;
+  }, [courseId, docId, page, width]);
+  const retry = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onError = () => {
+    // Pages are drawn on demand; give it two quiet retries first.
+    if (attempt < 2) retry.current = setTimeout(() => setAttempt((a) => a + 1), 600 * (attempt + 1));
+    else setFailed(true);
+  };
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+  useEffect(() => {
+    const letGo = holdImage(() => api.loadPageImage({ courseId, docId, page, width, attempt }), setUrl, () => onErrorRef.current());
+    return () => {
+      if (retry.current) clearTimeout(retry.current);
+      setUrl(null);
+      letGo();
+    };
+  }, [courseId, docId, page, width, attempt]);
   // An image straight from the cache can be complete before React listens for "load".
   const onLoadRef = useRef(onLoad);
   onLoadRef.current = onLoad;
@@ -428,6 +456,7 @@ export function PageImage({ src, className, loading, alt = "", onLoad }: { src: 
         </button>
       </div>
     );
+  if (!url) return null;
   return (
     <img
       key={url}
@@ -438,11 +467,7 @@ export function PageImage({ src, className, loading, alt = "", onLoad }: { src: 
       draggable={false}
       className={className}
       onLoad={onLoad}
-      onError={() => {
-        // The server renders pages on demand; give it two quiet retries first.
-        if (attempt < 2) setTimeout(() => setAttempt((a) => a + 1), 600 * (attempt + 1));
-        else setFailed(true);
-      }}
+      onError={onError}
     />
   );
 }

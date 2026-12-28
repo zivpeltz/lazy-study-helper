@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { createPortal } from "react-dom";
-import { pageImage } from "../../lib/api";
+import { api } from "../../lib/api";
+import { holdImage } from "../../lib/data/hold";
 import { usePointerTips } from "../../lib/hooks";
 import { cx, textDir } from "../../lib/util";
 import { PageImage } from "../ui";
@@ -115,11 +116,10 @@ export function SlideStage({ courseId, docId, page, aspect, pointers, active, sh
 
   // Preload neighbours so paging feels instant.
   useEffect(() => {
-    for (const p of [page + 1, page + 2, page - 1]) {
-      if (p < 1) continue;
-      const img = new Image();
-      img.src = pageImage(courseId, docId, p);
-    }
+    const held = [page + 1, page + 2, page - 1]
+      .filter((p) => p >= 1)
+      .map((p) => holdImage(() => api.loadPageImage({ courseId, docId, page: p }), (url) => (new Image().src = url)));
+    return () => held.forEach((letGo) => letGo());
   }, [courseId, docId, page]);
 
   return (
@@ -140,7 +140,9 @@ export function SlideStage({ courseId, docId, page, aspect, pointers, active, sh
         {!loaded && <div className="absolute inset-0 shimmer rounded-none" />}
         <PageImage
           key={`${docId}-${page}`}
-          src={pageImage(courseId, docId, page)}
+          courseId={courseId}
+          docId={docId}
+          page={page}
           alt={`Slide ${page}`}
           onLoad={() => setLoadedKey(slideKey)}
           className={cx("absolute inset-0 size-full object-contain transition-opacity duration-200", loaded ? "opacity-100" : "opacity-0")}

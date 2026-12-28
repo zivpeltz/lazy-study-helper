@@ -14,6 +14,7 @@
     "start": "vite build && tsx server/index.ts --open",
     "serve": "tsx server/index.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --import tsx --test \"tests/unit/*.test.ts\"",
     "test:e2e": "playwright test",
     "test:e2e:container": "sh scripts/e2e-container.sh",
     "app:main": "esbuild electron/main.ts --bundle --platform=node --format=esm --packages=external --target=node22 --outfile=dist-electron/main.mjs",

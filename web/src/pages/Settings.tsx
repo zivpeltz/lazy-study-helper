@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { KeyRound, CheckCircle2, AlertCircle, Cpu, Gauge, Image as ImageIcon, Languages, FolderOpen, CloudDownload, ExternalLink, Zap, FileCog, Sparkles, Terminal, RefreshCw, Server, ArrowUpCircle, MousePointer2 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, can } from "../lib/api";
 import { keys, usePointerTips, useSettings } from "../lib/hooks";
 import { LANGUAGES, cx } from "../lib/util";
 import { Badge, Button, Field, Input, Segmented, Select, Spinner } from "../components/ui";
@@ -87,6 +87,21 @@ const PRESETS = [
 ];
 
 export function Settings() {
+  return can.aiSettings ? <AllSettings /> : <ReadingSettings />;
+}
+
+/** The settings of a version without an AI: how the reader behaves. */
+function ReadingSettings() {
+  return (
+    <div className="max-w-3xl">
+      <h1 className="font-display text-4xl font-semibold tracking-tight mb-8">Settings</h1>
+      <ReadingCard />
+      {can.appUpdate && <UpdatesCard />}
+    </div>
+  );
+}
+
+function AllSettings() {
   const { data: s, isLoading } = useSettings();
   const qc = useQueryClient();
   const [key, setKey] = useState("");
@@ -350,7 +365,7 @@ export function Settings() {
 
       <ReadingCard />
 
-      <Card icon={<CloudDownload className="size-5" />} title="Google Drive (optional)" desc="Public folders import without this. A Google API key with the Drive API enabled helps with very large folders.">
+      {can.driveImport && <Card icon={<CloudDownload className="size-5" />} title="Google Drive (optional)" desc="Public folders import without this. A Google API key with the Drive API enabled helps with very large folders.">
         <form
           className="flex gap-2"
           onSubmit={(e) => {
@@ -363,11 +378,9 @@ export function Settings() {
           <Button type="submit" disabled={!gkey.trim()}>Save</Button>
           {s.hasGoogleApiKey && <Button variant="ghost" type="button" onClick={() => save.mutate({ googleApiKey: "" })}>Remove</Button>}
         </form>
-      </Card>
+      </Card>}
 
-      <Card id="updates" icon={<ArrowUpCircle className="size-5" />} title="Updates" desc="New versions come from the app's GitHub releases.">
-        <UpdatePanel />
-      </Card>
+      {can.appUpdate && <UpdatesCard />}
 
       <Card icon={<FolderOpen className="size-5" />} title="On this computer">
         <dl className="grid gap-3 text-sm">
@@ -391,6 +404,14 @@ export function Settings() {
         </dl>
       </Card>
     </div>
+  );
+}
+
+function UpdatesCard() {
+  return (
+    <Card id="updates" icon={<ArrowUpCircle className="size-5" />} title="Updates" desc="New versions come from the app's GitHub releases.">
+      <UpdatePanel />
+    </Card>
   );
 }
 
