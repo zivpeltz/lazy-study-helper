@@ -12,6 +12,11 @@ async function prepared(request: APIRequestContext, e: Ex) {
   if (!(await state(request, e)).paper) await request.post(api(e));
   await expect.poll(async () => Boolean((await state(request, e)).paper), { timeout: 20_000 }).toBe(true);
 }
+/** Goes on, and waits until that question is on screen: the old one stays a moment on a slow machine. */
+async function next(page: Page, question: string) {
+  await page.getByRole("button", { name: "Next question" }).click();
+  await expect(page.getByRole("heading", { name: question, exact: true })).toBeVisible();
+}
 /** Nothing on screen, or read out, says what the question is about. */
 async function noSpoilers(page: Page) {
   const all = await page.locator("body").evaluate((b) => (b as HTMLElement).innerText + [...b.querySelectorAll("[aria-label],[title],[alt]")].map((n) => ["aria-label", "title", "alt"].map((a) => n.getAttribute(a)).join(" ")).join(" "));
@@ -92,11 +97,11 @@ test("choices, numbers and orderings mark themselves; results lead to another go
   // Pressed before the text had time to save itself.
   await page.getByRole("button", { name: /Check my answer|Show the answer/ }).click();
   await expect(page.getByRole("status")).toContainText("5 of 5");
-  await page.getByRole("button", { name: "Next question" }).click();
+  await next(page, "2");
   await page.getByRole("radio").first().check();
   await page.getByRole("button", { name: "Check my answer" }).click();
   await expect(page.getByRole("status")).toContainText("0 of 5");
-  await page.getByRole("button", { name: "Next question" }).click();
+  await next(page, "3");
 
   // Sort the steps by moving each to its place.
   const steps = ["Take a batch", "Compute the gradient", "Update the weights"];
@@ -112,9 +117,10 @@ test("choices, numbers and orderings mark themselves; results lead to another go
   await page.getByRole("button", { name: "Check my answer" }).click();
   await expect(page.getByRole("status")).toContainText("5 of 5");
 
-  await page.getByRole("button", { name: "Next question" }).click();
+  await next(page, "4");
   await page.getByLabel("Your answer").fill("$w = 3$");
   await page.getByRole("button", { name: "Done, check later" }).click();
+  await expect(page.getByRole("heading", { name: "5", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Not now" }).click(); // the last question: back to the board
   await expect(page.getByRole("button", { name: "Question 5, for later" })).toBeVisible();
   await page.getByRole("button", { name: "See how it went" }).click();
