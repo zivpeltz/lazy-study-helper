@@ -41,6 +41,8 @@ import {
   getGenProgress,
   translateExplanation,
 } from "../ai/explain.ts";
+import { getHomework, homeworkState, summarizeHomework } from "../ai/homework.ts";
+import { solutionFor } from "../../shared/study/homework.ts";
 import { friendlyError } from "../ai/client.ts";
 import { getGlossary, deleteTerm, updateTerm, forgetDoc } from "../store/glossary.ts";
 import { termsInOtherLanguage, translateDictionary } from "../ai/terms.ts";
@@ -125,7 +127,9 @@ coursesRouter.get(
     const docs = listDocs(courseId);
     const explained: Record<string, number> = {};
     for (const d of docs) if (d.role === "slides") explained[d.id] = countExplained(courseId, d.id);
-    res.json({ course, docs, progress: getProgress(courseId), explained, language: expectedLanguage(courseId), autoLanguage: expectedLanguage(courseId, { ignoreCourse: true }) });
+    const homework: Record<string, { summarized: boolean; solutionId: string | null }> = {};
+    for (const d of docs) if (d.role === "homework") homework[d.id] = { summarized: Boolean(getHomework(courseId, d.id)), solutionId: solutionFor(d, docs)?.id ?? null };
+    res.json({ course, docs, progress: getProgress(courseId), explained, homework, language: expectedLanguage(courseId), autoLanguage: expectedLanguage(courseId, { ignoreCourse: true }) });
   }),
 );
 
@@ -256,6 +260,11 @@ coursesRouter.patch(
     if (ROLES.includes(b.role)) patch.role = b.role;
     if (b.sectionId === null || typeof b.sectionId === "string") patch.sectionId = b.sectionId || null;
     if (typeof b.order === "number") patch.order = b.order;
+    if (b.solutionId === null) patch.solutionId = null;
+    else if (typeof b.solutionId === "string") {
+      if (b.solutionId === docId || !listDocs(courseId).some((d) => d.id === b.solutionId)) return res.status(400).json({ error: "No such solution file" });
+      patch.solutionId = b.solutionId;
+    }
     const doc = updateDoc(courseId, docId, patch);
     if (doc.role !== "slides" && doc.status === "ready" && doc.kind === "pdf") ensureChunks(courseId, docId);
     invalidateIndex(courseId);
@@ -351,6 +360,30 @@ coursesRouter.post(
     } catch (err) {
       aiErr(res, err);
     }
+  }),
+);
+
+coursesRouter.get("/:courseId/docs/:docId/homework", h((req, res) => res.json(homeworkState(param(req, "courseId"), param(req, "docId")))));
+
+coursesRouter.post(
+  "/:courseId/docs/:docId/homework",
+  h((req, res) => {
+    const courseId = param(req, "courseId");
+    const docId = param(req, "docId");
+    const doc = getDoc(courseId, docId);
+    if (doc.role !== "homework" || doc.status !== "ready") return res.status(400).json({ error: "Only homework that has finished processing can be summarized" });
+    const running = findRunning("summarize-homework", docId);
+    if (running) return res.json(running);
+    res.json(
+      startJob({ type: "summarize-homework", title: `Summarizing ${doc.title}`, courseId, docId, total: 1, message: "Reading the homework…" }, async (j) => {
+        await summarizeHomework(courseId, docId, {
+          signal: j.signal,
+          onProgress: (done, total, message) => j.update({ done, total, message }),
+          onCost: (usd) => j.addCost(usd),
+        });
+        j.update({ done: j.info.total, message: "Homework summarized" });
+      }),
+    );
   }),
 );
 

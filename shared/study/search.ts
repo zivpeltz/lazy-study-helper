@@ -3,7 +3,7 @@
 import { BM25, tokenize } from "./bm25.ts";
 import { pickChunks, type MaterialIndex } from "./retrieve.ts";
 import type { DeckExplanations } from "./quiz.ts";
-import type { GlossaryEntry, NoteListItem, PageInfo, SearchHit } from "../types.ts";
+import type { DocRecord, GlossaryEntry, HomeworkSummary, NoteListItem, PageInfo, SearchHit } from "../types.ts";
 
 type Item = Omit<SearchHit, "score" | "snippet"> & { text: string };
 export type SearchIndex = BM25<Item>;
@@ -12,9 +12,10 @@ export interface SearchData {
   decks: (DeckExplanations & { pages: PageInfo[] })[];
   notes: NoteListItem[];
   glossary: GlossaryEntry[];
+  homework?: { doc: DocRecord; summary: HomeworkSummary }[];
 }
 
-export function buildSearchIndex({ decks, notes, glossary }: SearchData): SearchIndex {
+export function buildSearchIndex({ decks, notes, glossary, homework = [] }: SearchData): SearchIndex {
   const bm25 = new BM25<Item>();
   for (const { doc, pages, explanations } of decks) {
     const explained = new Map(explanations.map((e) => [e.page, e]));
@@ -34,6 +35,13 @@ export function buildSearchIndex({ decks, notes, glossary }: SearchData): Search
     const names = [g.term, ...g.aliases].join(" · ");
     const src = g.sources[0];
     bm25.add({ kind: "term", termId: g.id, title: names, text: plain(g.definition), docId: src?.docId, page: src?.page }, `${names}\n${names}\n${g.definition}`);
+  }
+  for (const { doc, summary } of homework) {
+    for (const ex of summary.exercises) {
+      const title = [ex.label, ex.title].filter(Boolean).join(" · ");
+      const text = [ex.gist, ...ex.parts.flatMap((p) => [p.asked, p.answer, p.keyIdea])].filter(Boolean).map(plain).join("\n");
+      bm25.add({ kind: "homework", docId: doc.id, docTitle: doc.title, exerciseId: ex.id, title, text }, `${title}\n${ex.topic}\n${text}`);
+    }
   }
   return bm25;
 }
@@ -73,7 +81,7 @@ export function snippet(text: string, query: string): string {
 export function search(index: SearchIndex, material: () => MaterialIndex, query: string, limit = 40): SearchHit[] {
   const q = query.trim();
   if (!q || !tokenize(q).length) return [];
-  const kindBoost: Record<SearchHit["kind"], number> = { term: 1.3, note: 1.2, slide: 1, material: 0.9 };
+  const kindBoost: Record<SearchHit["kind"], number> = { term: 1.3, note: 1.2, slide: 1, homework: 1, material: 0.9 };
   const hits: SearchHit[] = index
     .search(q, (it) => kindBoost[it.kind])
     .slice(0, limit)

@@ -13,6 +13,7 @@ What it does:
 - **Citations from your own material.** Add the course book or summaries and explanations quote them with page numbers. Click a citation to open that page with the passage highlighted.
 - **Lecture overview**: what the lecture covers, its key concepts, its parts, and which book pages go with it.
 - **Ask**: one conversation per lecture. Each question goes with the slide you're on, and the tutor knows the whole lecture, so you can ask about this slide or how it connects to the rest. Answers stream in.
+- **Homework summaries**: open a homework to see what it was about, what it taught, and each question with its answer in short. The AI picks a layout per exercise (cards, a staircase of steps, a proof chain, a blueprint for code, and more), uses the solution file when there is one, and marks the answers it worked out itself. A recall mode hides the answers.
 - **Google Drive import**: paste a public course folder link. The AI sorts lectures, readings and homework into sections, you review the plan, and it imports everything.
 - **Course dictionary**: key terms from every explanation are collected per course (Hebrew and English names merged). Hover a dotted term in any explanation to see its meaning and where it was taught. Terms are written in the language of your explanations, and terms left in another language can be translated in one click.
 - **Your courses, organised your way**: rename, reorder and delete lectures and files, and change what kind of section each one is.
@@ -97,7 +98,7 @@ npm run app          # or: the same thing in its own desktop window
 
 To develop with hot reload, run `npm run dev` and open http://localhost:5317.
 
-To try the app without real course files, generate a sample deck and textbook chapter:
+To try the app without real course files, generate a sample deck, textbook chapter and homework:
 
 ```bash
 npx tsx scripts/make-sample.ts ./sample

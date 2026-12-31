@@ -15,6 +15,9 @@ export interface E2EState {
   readingUrl: string;
   /** A second course, for tests that change its dictionary. */
   dictionaryCourseId: string;
+  /** Courses with a homework and its solution: one in English, one explained in Hebrew. */
+  homework: { courseId: string; docId: string; solutionId: string };
+  homeworkHebrew: { courseId: string; docId: string; solutionId: string };
 }
 
 const api = `http://localhost:${E2E_PORT}/api`;
@@ -62,7 +65,17 @@ export default async function globalSetup(_: FullConfig) {
   const dictDoc = await upload("Lecture 3 - Gradient Descent.pdf", "slides", dict.id);
   await call("POST", `/courses/${dict.id}/docs/${dictDoc.id}/explanations/3`, {});
 
+  const withHomework = async (name: string, explanationLanguage: string) => {
+    const c = await call<{ id: string }>("POST", "/courses", { name, explanationLanguage });
+    await upload("Lecture 3 - Gradient Descent.pdf", "slides", c.id);
+    const hw = await upload("HW3.pdf", "homework", c.id);
+    const sol = await upload("HW3_sol.pdf", "homework", c.id);
+    return { courseId: c.id, docId: hw.id, solutionId: sol.id };
+  };
+
   const state: E2EState = {
+    homework: await withHomework("Homework", "English"),
+    homeworkHebrew: await withHomework("Homework in Hebrew", "Hebrew"),
     courseId: course.id,
     docId: doc.id,
     readerUrl: `/c/${course.id}/d/${doc.id}?p=3`,

@@ -1,6 +1,7 @@
 // Development-only fake model (LSH_MOCK_AI=1): returns well-formed answers so the UI can be
 // exercised without an API key or spending credits. Never used otherwise.
 import type Anthropic from "@anthropic-ai/sdk";
+import { mockHomework } from "./mockHomework.ts";
 
 export const MOCK = process.env.LSH_MOCK_AI === "1";
 
@@ -57,6 +58,7 @@ export async function mockJson(jsonSchema: Record<string, unknown>, params: { me
       check_yourself: { question: "What happens if the learning rate is far too large?", answer: "The steps overshoot the minimum and the loss can oscillate or diverge." },
     };
   }
+  if ("exercises" in props || "exercise_plan" in props) return mockHomework(props, text);
   if ("new_units" in props) {
     const ids = [...text.matchAll(/<lecture doc_id="([^"]+)"[^>]*file="([^"]*)"/g)].map((m) => ({ id: m[1], file: m[2] }));
     return {

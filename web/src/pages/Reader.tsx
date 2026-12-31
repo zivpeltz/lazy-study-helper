@@ -18,6 +18,7 @@ import {
   BookA,
   NotebookPen,
   MoreHorizontal,
+  ClipboardList,
 } from "lucide-react";
 import { api, can, type ExplainedList } from "../lib/api";
 import { keys, useJobs, useLocalStorage, useSettings, useWindowSize } from "../lib/hooks";
@@ -32,7 +33,9 @@ import { ChatPanel } from "../components/reader/ChatPanel";
 import { OverviewPanel } from "../components/reader/OverviewPanel";
 import { NotesPanel } from "../components/reader/NotesPanel";
 import { MaterialViewer, type MaterialTarget } from "../components/reader/MaterialViewer";
-import type { SlideExplanation } from "../../../shared/types";
+import { HomeworkPage } from "./Homework";
+import { solutionOwners } from "../../../shared/study/homework";
+import type { DocRecord, SlideExplanation } from "../../../shared/types";
 
 type Tab = "explain" | "ask" | "notes" | "overview" | "terms";
 
@@ -95,7 +98,15 @@ function estimatePerSlide(model: string, detail: string): number {
 }
 
 export function Reader() {
-  const { courseId = "" } = useParams();
+  const { courseId = "", docId = "" } = useParams();
+  const [params] = useSearchParams();
+  // Homework opens on its summary; a link to a page of it (?p=) opens the file itself. Decided
+  // here, so the slide reader's keys and progress tracking never run on the summary.
+  const detail = useQuery({ queryKey: keys.course(courseId), queryFn: () => api.course(courseId) }).data;
+  const doc = detail?.docs.find((d) => d.id === docId);
+  if (detail && doc?.role === "homework" && doc.status === "ready" && !params.has("p") && !solutionOwners(detail.docs).has(docId)) {
+    return <HomeworkPage key={docId} detail={detail} doc={doc} />;
+  }
   return (
     <GlossaryProvider courseId={courseId}>
       <ReaderInner />
@@ -270,7 +281,7 @@ function ReaderInner() {
     );
   }
 
-  if (doc.role !== "slides" || doc.kind !== "pdf") return <DocumentView courseId={courseId} docId={docId} courseHue={course.hue} courseName={course.name} />;
+  if (doc.role !== "slides" || doc.kind !== "pdf") return <DocumentView courseId={courseId} docId={docId} courseHue={course.hue} courseName={course.name} courseDocs={courseQ.data.docs} />;
 
   const info = docQ.data!.pages[page - 1];
   const aspect = info ? info.width / info.height : (doc.aspect ?? 16 / 9);
@@ -645,7 +656,7 @@ function Thumb(p: {
 }
 
 /** Simple vertical viewer for reading material, homework, etc. */
-function DocumentView({ courseId, docId, courseHue, courseName }: { courseId: string; docId: string; courseHue: number; courseName: string }) {
+function DocumentView({ courseId, docId, courseHue, courseName, courseDocs }: { courseId: string; docId: string; courseHue: number; courseName: string; courseDocs: DocRecord[] }) {
   const q = useQuery({ queryKey: keys.doc(courseId, docId), queryFn: () => api.doc(courseId, docId) });
   const [params] = useSearchParams();
   const startPage = Number(params.get("p")) || 1;
@@ -662,6 +673,7 @@ function DocumentView({ courseId, docId, courseHue, courseName }: { courseId: st
   });
   if (!q.data) return <div className="h-full grid place-items-center"><Spinner /></div>;
   const { doc, pages } = q.data;
+  const owner = solutionOwners(courseDocs).get(docId);
   return (
     <div style={hueStyle(courseHue)} className="h-full flex flex-col">
       <header className="relative z-30 h-14 shrink-0 flex items-center gap-3 px-3 border-b border-line bg-surface/80 backdrop-blur-xl">
@@ -673,7 +685,12 @@ function DocumentView({ courseId, docId, courseHue, courseName }: { courseId: st
           <div className="text-[14.5px] font-semibold truncate" dir="auto">{doc.title}</div>
         </div>
         <div className="ml-auto flex items-center gap-1">
-          {doc.kind === "pdf" && can.explain && can.editCourse && (
+          {doc.role === "homework" && (
+            <Link to={`/c/${courseId}/d/${owner?.id ?? docId}`}>
+              <Button size="sm" icon={<ClipboardList className="size-4" />}>{owner ? "Its homework" : "Summary"}</Button>
+            </Link>
+          )}
+          {doc.kind === "pdf" && doc.role !== "homework" && can.explain && can.editCourse && (
             <Button
               variant="primary"
               size="sm"

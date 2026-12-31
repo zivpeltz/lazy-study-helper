@@ -21,7 +21,6 @@ import {
   Sparkles,
   CloudDownload,
   Library as LibraryIcon,
-  Wand2,
   Download,
   Upload,
   Brain,
@@ -33,6 +32,7 @@ import { api, can, type CourseDetail } from "../lib/api";
 import { keys, useJobs } from "../lib/hooks";
 import { ACCEPT, KIND_LABEL, LANGUAGES, ROLE_HINT, ROLE_LABEL, courseByline, cx, hueStyle, pct, plural } from "../lib/util";
 import { Badge, Button, Dropzone, EmptyState, Field, Input, inputCls, Menu, MenuItem, Modal, PageImage, ProgressBar, Segmented, Select, Spinner } from "../components/ui";
+import { solutionOwners } from "../../../shared/study/homework";
 import type { DocRecord, DocRole, Section, SectionKind } from "../../../shared/types";
 
 const ROLE_ICON: Record<DocRole, typeof Presentation> = {
@@ -147,20 +147,12 @@ export function CoursePage() {
             </div>
             <p className="text-[13px] text-muted mb-4">The course book, full summaries, syllabus. Explanations in every section can cite these.</p>
             <div className="space-y-1.5 mb-3">
-              {courseWide.map((d) => (
+              {withSolutions(courseWide, data).map((d) => (
                 <DocRow key={d.id} doc={d} data={data} siblings={courseWide.filter((x) => x.role === d.role)} compact />
               ))}
             </div>
             {can.upload && <Dropzone compact accept={ACCEPT} title="Add book or summary" hint="PDF, Word, text" onFiles={(files) => uploadAndRefresh(files, "reading", null)} />}
           </div>
-          {can.upload && <div className="rounded-3xl bg-accent-soft/60 border border-[var(--accent-line)]/30 p-5">
-            <div className="flex items-center gap-2 font-semibold text-accent-ink">
-              <Wand2 className="size-4" /> Coming next
-            </div>
-            <p className="text-[13px] text-ink-2 mt-1.5">
-              A homework guide that walks you through each assignment with hints, pointing back to the slides and pages that teach each step. Upload homework now and it'll be ready for it.
-            </p>
-          </div>}
         </aside>
       </div>
 
@@ -328,7 +320,7 @@ function SectionCard({ data, section, index, onAdd }: { data: CourseDetail; sect
         </Menu>}
       </div>
       <div className="px-3 pb-3 space-y-1">
-        {ROLE_ORDER.flatMap((role) => docs.filter((d) => d.role === role)).map((d) => (
+        {withSolutions(ROLE_ORDER.flatMap((role) => docs.filter((d) => d.role === role)), data).map((d) => (
           <DocRow key={d.id} doc={d} data={data} siblings={docs.filter((x) => x.role === d.role)} />
         ))}
         {docs.length === 0 && <div className="text-sm text-muted px-3 py-2">No files yet.</div>}
@@ -346,6 +338,14 @@ function SectionCard({ data, section, index, onAdd }: { data: CourseDetail; sect
       </div>
     </section>
   );
+}
+
+/** The same files, with each homework's solution right after it. */
+function withSolutions(docs: DocRecord[], data: CourseDetail): DocRecord[] {
+  const owners = solutionOwners(data.docs);
+  const here = (d: DocRecord) => docs.some((x) => x.id === d.id);
+  const moved = docs.filter((d) => owners.has(d.id) && here(owners.get(d.id)!));
+  return docs.filter((d) => !moved.includes(d)).flatMap((d) => [d, ...moved.filter((m) => owners.get(m.id)!.id === d.id)]);
 }
 
 /** A file in a section or in the course material. `siblings` are the files listed with it (same place and kind), in order. */
@@ -378,7 +378,10 @@ function DocRow({ doc, data, siblings, compact }: { doc: DocRecord; data: Course
   const p = data.progress[doc.id];
   const explained = data.explained[doc.id] ?? 0;
   const ready = doc.status === "ready";
-  const href = `/c/${courseId}/d/${doc.id}${p ? `?p=${p.lastPage}` : ""}`;
+  const href = `/c/${courseId}/d/${doc.id}${p && doc.role !== "homework" ? `?p=${p.lastPage}` : ""}`;
+  const solves = solutionOwners(data.docs).get(doc.id);
+  const homework = solves ? undefined : data.homework[doc.id];
+  const solution = homework?.solutionId ? data.docs.find((d) => d.id === homework.solutionId) : undefined;
   const isDeck = doc.role === "slides" && doc.kind === "pdf";
 
   return (
@@ -447,7 +450,10 @@ function DocRow({ doc, data, siblings, compact }: { doc: DocRecord; data: Course
                 </>
               )}
               {doc.role !== "slides" && !doc.hasText && <Badge tone="warn">no text found</Badge>}
-              {doc.role === "homework" && can.explain && <Badge tone="accent">guide coming soon</Badge>}
+              {homework?.summarized && <Badge tone="accent">summarized</Badge>}
+              {homework && !homework.summarized && can.explain && <span className="text-accent-ink font-medium">open to summarize</span>}
+              {solution && <span className="truncate" dir="auto">· solution: {solution.title}</span>}
+              {solves && <span className="truncate" dir="auto">· solution of {solves.title}</span>}
             </>
           )}
         </div>

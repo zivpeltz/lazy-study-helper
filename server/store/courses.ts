@@ -172,7 +172,7 @@ export function saveDoc(doc: DocRecord): DocRecord {
 
 export function updateDoc(courseId: string, docId: string, patch: Partial<DocRecord>): DocRecord {
   const d = getDoc(courseId, docId);
-  for (const k of ["title", "role", "sectionId", "order"] as const) {
+  for (const k of ["title", "role", "sectionId", "order", "solutionId"] as const) {
     if (patch[k] !== undefined) (d as unknown as Record<string, unknown>)[k] = patch[k];
   }
   return saveDoc(d);

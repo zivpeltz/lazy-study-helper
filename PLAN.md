@@ -54,7 +54,7 @@ web/      React + Vite + Tailwind; TanStack Query for data
 ## Roadmap (room to grow)
 
 - [x] v0.1: courses, sections, upload, reader with pointers + citations, overviews, chat, Drive import, BYOK settings
-- [ ] Homework guide: hints-first walkthroughs for homework files, linked to the slides/material that teach each step
+- [x] Homework summaries: what each exercise was, what it taught, and its answers in short, in a layout that suits the exercise (`server/ai/homework.ts`, `web/src/components/homework/`)
 - [ ] Exam prep: practice questions per section from "check yourself" items, spaced repetition
 - [ ] Course-wide search across slides and material
 - [ ] Glossary of key terms per course (already collected per slide)

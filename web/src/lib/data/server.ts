@@ -27,6 +27,7 @@ import type {
   SearchHit,
   ExamMap,
   SharedMatch,
+  HomeworkState,
 } from "../../../../shared/types";
 import { ApiError, type Capabilities, type CourseDetail, type DataSource, type DocDetail, type ExplainedList } from "./types";
 
@@ -184,7 +185,7 @@ export const serverSource: DataSource = {
     return req<{ added: { doc: DocRecord; job: JobInfo }[]; errors: { name: string; error: string }[] }>("POST", `${c(courseId)}/docs`, fd);
   },
   doc: (courseId: string, docId: string) => req<DocDetail>("GET", d(courseId, docId)),
-  updateDoc: (courseId: string, docId: string, body: Partial<Pick<DocRecord, "title" | "role" | "sectionId" | "order">>) =>
+  updateDoc: (courseId: string, docId: string, body: Partial<Pick<DocRecord, "title" | "role" | "sectionId" | "order" | "solutionId">>) =>
     req<DocRecord>("PATCH", d(courseId, docId), body),
   deleteDoc: (courseId: string, docId: string) => req<{ ok: boolean }>("DELETE", d(courseId, docId)),
   reprocess: (courseId: string, docId: string) => req<JobInfo>("POST", `${d(courseId, docId)}/reprocess`),
@@ -197,6 +198,8 @@ export const serverSource: DataSource = {
 
   overview: (courseId: string, docId: string) => req<DeckOverview | null>("GET", `${d(courseId, docId)}/overview`),
   makeOverview: (courseId: string, docId: string, force = false) => req<DeckOverview>("POST", `${d(courseId, docId)}/overview`, { force }),
+  homework: (courseId, docId) => req<HomeworkState>("GET", `${d(courseId, docId)}/homework`),
+  summarizeHomework: (courseId, docId) => req<JobInfo>("POST", `${d(courseId, docId)}/homework`),
   glossary: (courseId: string) =>
     req<{
       entries: GlossaryEntry[];

@@ -464,3 +464,47 @@ body {
   50% { transform: translateY(-2px); opacity: .55; }
 }
 @media (prefers-reduced-motion: reduce) { .mascot-z { animation: none; } }
+
+/* ---------- Homework summaries ---------- */
+.hw-flip {
+  animation: hw-flip 0.28s ease-out both;
+}
+@keyframes hw-flip {
+  from {
+    opacity: 0;
+    transform: perspective(900px) rotateY(-28deg);
+  }
+}
+/* Each step sits further in than the one it builds on. */
+.hw-step {
+  margin-inline-start: calc(var(--step) * clamp(0.6rem, 4vw, 2.75rem));
+}
+.hw-step + .hw-step::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 1.9rem;
+  top: -0.8rem;
+  height: 0.8rem;
+  border-inline-start: 2px solid var(--accent-line);
+}
+/* The line joining a proof's moves. */
+.hw-link::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: calc(0.875rem - 1px);
+  top: 1.75rem;
+  bottom: 0;
+  border-inline-start: 2px solid var(--accent-line);
+}
+.hw-grid {
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+.hw-ruled {
+  border-bottom: 1px solid var(--line-2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .hw-flip {
+    animation: none;
+  }
+}

@@ -29,6 +29,7 @@ import type {
   SearchHit,
   ExamMap,
   SharedMatch,
+  HomeworkState,
 } from "../../../../shared/types";
 import type { DueCards } from "../../../../shared/study/quiz";
 
@@ -47,6 +48,8 @@ export interface CourseDetail {
   docs: DocRecord[];
   progress: Record<string, Progress>;
   explained: Record<string, number>;
+  /** Per homework file: whether it has a summary, and which file holds its solution. */
+  homework: Record<string, { summarized: boolean; solutionId: string | null }>;
   /** The language explanations should be in, and whether it's the course's choice, the default or detected. */
   language: { name: string | null; from: "course" | "default" | "detected" | "none" };
   /** What "Auto" resolves to for this course: the default language, else detected from the slides. */
@@ -150,7 +153,7 @@ export interface DataSource {
 
   upload: (courseId: string, files: File[], role: DocRole, sectionId: string | null) => Promise<{ added: { doc: DocRecord; job: JobInfo }[]; errors: { name: string; error: string }[] }>;
   doc: (courseId: string, docId: string) => Promise<DocDetail>;
-  updateDoc: (courseId: string, docId: string, body: Partial<Pick<DocRecord, "title" | "role" | "sectionId" | "order">>) => Promise<DocRecord>;
+  updateDoc: (courseId: string, docId: string, body: Partial<Pick<DocRecord, "title" | "role" | "sectionId" | "order" | "solutionId">>) => Promise<DocRecord>;
   deleteDoc: (courseId: string, docId: string) => Promise<{ ok: boolean }>;
   reprocess: (courseId: string, docId: string) => Promise<JobInfo>;
   markViewed: (courseId: string, docId: string, page: number) => Promise<Progress>;
@@ -161,6 +164,9 @@ export interface DataSource {
 
   overview: (courseId: string, docId: string) => Promise<DeckOverview | null>;
   makeOverview: (courseId: string, docId: string, force?: boolean) => Promise<DeckOverview>;
+  homework: (courseId: string, docId: string) => Promise<HomeworkState>;
+  /** Write (or rewrite) a homework's summary, in the background. */
+  summarizeHomework: (courseId: string, docId: string) => Promise<JobInfo>;
   glossary: (courseId: string) => Promise<{
     entries: GlossaryEntry[];
     docs: Record<string, string>;

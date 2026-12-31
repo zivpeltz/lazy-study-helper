@@ -89,7 +89,7 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}…` : s
 
 /** Size to render a page at so Claude processes it without resizing (coordinates map 1:1).
  *  `budget` caps the image's token cost below the model's limit. */
-async function aiImage(courseId: string, docId: string, page: PageInfo, budget?: number): Promise<{ data: string; w: number; h: number }> {
+export async function aiImage(courseId: string, docId: string, page: PageInfo, budget?: number): Promise<{ data: string; w: number; h: number }> {
   const s = getSettings();
   const limits = visionLimits(s.model, s.imageDetail);
   const maxEdge = limits.maxEdge;

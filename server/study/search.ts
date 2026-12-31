@@ -5,7 +5,7 @@ import { materialIndex } from "../retrieval/retrieve.ts";
 import { getPages } from "../store/courses.ts";
 import { getGlossary } from "../store/glossary.ts";
 import { listNotes } from "../store/notes.ts";
-import { allExplanations } from "./collect.ts";
+import { allExplanations, homeworkSummaries } from "./collect.ts";
 import type { SearchHit } from "../../shared/types.ts";
 
 const cache = new Map<string, { at: number; index: study.SearchIndex }>();
@@ -18,6 +18,7 @@ function index(courseId: string): study.SearchIndex {
     decks: allExplanations(courseId).map((d) => ({ ...d, pages: getPages(courseId, d.doc.id) })),
     notes: listNotes(courseId),
     glossary: getGlossary(courseId),
+    homework: homeworkSummaries(courseId),
   });
   cache.set(courseId, { at: Date.now(), index: built });
   return built;

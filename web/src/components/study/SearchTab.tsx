@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
-import { Search, Presentation, NotebookPen, BookA, BookOpen } from "lucide-react";
+import { Search, Presentation, NotebookPen, BookA, BookOpen, ClipboardList } from "lucide-react";
 import { api } from "../../lib/api";
 import { cx } from "../../lib/util";
 import { Spinner } from "../ui";
@@ -12,6 +12,7 @@ const KIND: Record<SearchHit["kind"], { label: string; Icon: typeof Search }> = 
   note: { label: "Your note", Icon: NotebookPen },
   term: { label: "Dictionary", Icon: BookA },
   material: { label: "Material", Icon: BookOpen },
+  homework: { label: "Homework", Icon: ClipboardList },
 };
 
 /** Bold the query's words (and words starting with them) in a snippet. */
@@ -41,7 +42,7 @@ export function SearchTab({ courseId }: { courseId: string }) {
   }, [input]);
   const q = useQuery({ queryKey: ["search", courseId, query], queryFn: () => api.search(courseId, query), enabled: query.length >= 2, placeholderData: keepPreviousData });
   const hits = query.length >= 2 ? (q.data ?? []) : [];
-  const href = (h: SearchHit) => (h.kind === "term" ? `/c/${courseId}/glossary` : h.docId ? `/c/${courseId}/d/${h.docId}?p=${h.page ?? 1}` : "#");
+  const href = (h: SearchHit) => (h.kind === "term" ? `/c/${courseId}/glossary` : h.kind === "homework" ? `/c/${courseId}/d/${h.docId}?ex=${h.exerciseId}` : h.docId ? `/c/${courseId}/d/${h.docId}?p=${h.page ?? 1}` : "#");
 
   return (
     <div className="space-y-4">
@@ -52,7 +53,7 @@ export function SearchTab({ courseId }: { courseId: string }) {
           value={input}
           onChange={(e) => setInput(e.target.value)}
           dir="auto"
-          placeholder="Search slides, explanations, your notes, the dictionary and the books…"
+          placeholder="Search slides, explanations, homework, your notes, the dictionary and the books…"
           className="w-full h-13 ps-12 pe-12 rounded-2xl bg-surface border border-line-2 shadow-card text-[15px] outline-none focus:border-accent focus:ring-4 focus:ring-[var(--accent-line)]/30 transition"
         />
         {q.isFetching && <Spinner className="absolute end-4 top-1/2 -translate-y-1/2 size-4" />}
@@ -64,7 +65,7 @@ export function SearchTab({ courseId }: { courseId: string }) {
         {hits.map((h, i) => {
           const { label, Icon } = KIND[h.kind];
           return (
-            <li key={`${h.kind}-${h.docId}-${h.page}-${h.termId ?? ""}-${i}`}>
+            <li key={`${h.kind}-${h.docId}-${h.page}-${h.termId ?? h.exerciseId ?? ""}-${i}`}>
               <Link to={href(h)} className={cx("block rounded-2xl bg-surface border border-line shadow-card p-4 hover:border-accent/50 hover:-translate-y-px transition")}>
                 <div className="flex items-center gap-2 text-[12px] text-muted">
                   <Icon className="size-3.5" />

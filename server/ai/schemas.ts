@@ -249,3 +249,129 @@ export const summarySchema = z.object({
   new_units: z.array(z.object({ doc_id: z.string(), title: z.string(), gist: z.string(), builds_on: z.array(z.string()).default([]) })).default([]),
   themes: z.array(z.object({ name: z.string(), description: z.string(), doc_ids: z.array(z.string()).default([]) })).default([]),
 });
+
+// ---------- homework summary ----------
+
+const slideIds = arr(str(), "Ids from <candidate_slides>, e.g. S4: slides that really teach this. Empty if none does.");
+
+const homeworkExercise = obj({
+  label: str("The exercise as the homework names it, e.g. '1', 'Question 2', 'Part B', 'שאלה 3'."),
+  title: str("A short title of your own: what it's about."),
+  topic: str("1-3 words."),
+  gist: str("One or two sentences: what this exercise had you do."),
+  layout: en(["cards", "staircase", "proof", "blueprint", "sheet", "lab", "argument"]),
+  layout_reason: str("One short sentence: why this layout suits it."),
+  page: int("Page of the homework it starts on."),
+  first_block: str("Id of its first text block, e.g. 2:b5. Empty if the page has none."),
+  last_block: str("Id of its last text block, on the same or a later page. Empty if the page has none."),
+  slide_ids: slideIds,
+  parts: arr(
+    obj({
+      label: str("The part as the homework names it, e.g. 'a'. For an exercise without parts, its own label."),
+      asked: str("What it asked, in short."),
+      answer: str("The answer in a few sentences."),
+      key_idea: str("One sentence: the idea that unlocks it."),
+      source: en(["solution", "ai"], "'solution' only when the answer is in the solution provided."),
+      page: int("Page of the homework it's on."),
+      first_block: str("Id of its first text block, or empty."),
+      last_block: str("Id of its last text block, or empty."),
+      uses: arr(str(), "Labels of earlier parts of this exercise whose result it uses. Usually empty."),
+      takes: str("What it takes from them, in a few words. Empty if it uses none."),
+      options: arr(obj({ text: str(), correct: { type: "boolean" }, why: str("For the right choice and a tempting wrong one: why. Else empty.") }), "Multiple choice and true/false only."),
+    }),
+    "At least one.",
+  ),
+  proof: obj({ claim: str(), moves: arr(obj({ move: str(), why: str(), trick: { type: "boolean", description: "The step that makes the proof work." } })) }, "Fill for layout proof; else empty strings and lists."),
+  blueprint: obj(
+    {
+      built: str("What was built, in one or two sentences."),
+      pieces: arr(obj({ name: str(), role: str(), takes_from: arr(str(), "Names of the pieces whose output it uses.") })),
+      tricky: arr(str()),
+      code_caption: str(),
+      code_language: str(),
+      code: str("The few lines that matter most, at most 15. Empty if none."),
+    },
+    "Fill for layout blueprint; else empty.",
+  ),
+  lab: obj({ question: str(), method: str(), result: str(), meaning: str() }, "Fill for layout lab; else empty."),
+  argument: obj({ prompt: str(), position: str(), points_for: arr(str()), points_against: arr(str()) }, "Fill for layout argument; else empty."),
+});
+
+const homeworkIntro = {
+  title: str("What the homework was about, as a short title."),
+  what_happened: str("Markdown, 40-120 words: what the homework had the student do, from start to end."),
+  taught: arr(obj({ idea: str("One sentence."), slide_ids: slideIds }), "2-6 things it taught."),
+};
+
+export const homeworkJsonSchema = obj({ ...homeworkIntro, exercises: arr(homeworkExercise, "In order.") });
+/** Long homework, first call: what's in it. */
+export const homeworkPlanJsonSchema = obj({
+  ...homeworkIntro,
+  exercise_plan: arr(
+    obj({
+      label: str(),
+      title: str(),
+      first_page: int(),
+      last_page: int(),
+      solution_first_page: int("Where its solution starts in the solution file; 0 if unknown or none."),
+      solution_last_page: int(),
+    }),
+    "Every exercise, in order.",
+  ),
+});
+/** Long homework, later calls: a few exercises at a time. */
+export const homeworkGroupJsonSchema = obj({ exercises: arr(homeworkExercise, "The exercises asked for, in order.") });
+
+const text = z.string().default("");
+const texts = z.array(z.string()).default([]);
+export const homeworkExerciseSchema = z.object({
+  label: text,
+  title: text,
+  topic: text,
+  gist: text,
+  layout: text,
+  layout_reason: text,
+  page: z.number().default(0),
+  first_block: text,
+  last_block: text,
+  slide_ids: texts,
+  parts: z
+    .array(
+      z.object({
+        label: text,
+        asked: text,
+        answer: text,
+        key_idea: text,
+        source: z.enum(["solution", "ai"]).catch("ai"),
+        page: z.number().default(0),
+        first_block: text,
+        last_block: text,
+        uses: texts,
+        takes: text,
+        options: z.array(z.object({ text: z.string(), correct: z.boolean(), why: text })).default([]),
+      }),
+    )
+    .default([]),
+  // A layout's extras that come back malformed are dropped: the exercise falls back to cards.
+  proof: z.object({ claim: text, moves: z.array(z.object({ move: z.string(), why: text, trick: z.boolean().default(false) })).default([]) }).nullish().catch(null),
+  blueprint: z
+    .object({
+      built: text,
+      pieces: z.array(z.object({ name: z.string(), role: text, takes_from: texts })).default([]),
+      tricky: texts,
+      code_caption: text,
+      code_language: text,
+      code: text,
+    })
+    .nullish()
+    .catch(null),
+  lab: z.object({ question: text, method: text, result: text, meaning: text }).nullish().catch(null),
+  argument: z.object({ prompt: text, position: text, points_for: texts, points_against: texts }).nullish().catch(null),
+});
+const intro = { title: text, what_happened: z.string(), taught: z.array(z.object({ idea: z.string(), slide_ids: texts })).default([]) };
+export const homeworkGroupSchema = z.object({ exercises: z.array(homeworkExerciseSchema) });
+export const homeworkSchema = z.object({ ...intro, exercises: z.array(homeworkExerciseSchema) });
+export const homeworkPlanSchema = z.object({
+  ...intro,
+  exercise_plan: z.array(z.object({ label: text, title: text, first_page: z.number(), last_page: z.number(), solution_first_page: z.number().default(0), solution_last_page: z.number().default(0) })),
+});

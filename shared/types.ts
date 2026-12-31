@@ -62,6 +62,8 @@ export interface DocRecord {
   createdAt: string;
   order: number;
   source?: { type: "upload" } | { type: "drive"; fileId: string; path: string };
+  /** Homework only: the file with its solution. Missing = matched by file name; null = none, chosen by the user. */
+  solutionId?: string | null;
 }
 
 /** A text block on a page: coordinates normalized 0..1 from the top-left. */
@@ -241,7 +243,7 @@ export interface PublicSettings {
 
 export interface JobInfo {
   id: string;
-  type: "process-doc" | "drive-import" | "explain-deck" | "drive-scan";
+  type: "process-doc" | "drive-import" | "explain-deck" | "drive-scan" | "summarize-homework";
   title: string;
   courseId?: string;
   docId?: string;
@@ -431,7 +433,7 @@ export type CardGrade = "again" | "hard" | "good" | "easy";
 // ---------- search ----------
 
 export interface SearchHit {
-  kind: "slide" | "note" | "term" | "material";
+  kind: "slide" | "note" | "term" | "material" | "homework";
   docId?: string;
   docTitle?: string;
   page?: number;
@@ -440,6 +442,80 @@ export interface SearchHit {
   snippet: string;
   score: number;
   termId?: string;
+  /** On homework: the exercise to open. */
+  exerciseId?: string;
+}
+
+// ---------- homework summaries ----------
+
+/** How an exercise is drawn. The AI picks one per exercise; see shared/study/homework.ts. */
+export type HomeworkLayout = "cards" | "staircase" | "proof" | "blueprint" | "sheet" | "lab" | "argument";
+
+/** A strip of a page, 0..1 from its top. */
+export interface HomeworkPlace {
+  page: number; // 1-based
+  top: number;
+  bottom: number;
+}
+
+export interface HomeworkSlide {
+  docId: string;
+  docTitle: string;
+  page: number;
+  title: string;
+}
+
+export interface HomeworkPart {
+  /** As the homework names it: "a", "2.1", "ג". */
+  label: string;
+  asked: string;
+  answer: string;
+  keyIdea: string;
+  /** Whether the answer comes from the solution file or was worked out by the AI. */
+  source: "solution" | "ai";
+  where: HomeworkPlace[];
+  /** Earlier parts it uses (their labels), and what it takes from them. */
+  uses: string[];
+  takes: string;
+  /** Multiple choice and true/false. */
+  options: { text: string; correct: boolean; why: string }[];
+}
+
+export interface HomeworkExercise {
+  id: string;
+  label: string;
+  title: string;
+  topic: string;
+  gist: string;
+  layout: HomeworkLayout;
+  layoutReason: string;
+  where: HomeworkPlace[];
+  slides: HomeworkSlide[];
+  parts: HomeworkPart[];
+  proof?: { claim: string; moves: { move: string; why: string; trick: boolean }[] };
+  blueprint?: { built: string; pieces: { name: string; role: string; from: string[] }[]; tricky: string[]; code?: { caption: string; language: string; text: string } };
+  lab?: { question: string; method: string; result: string; meaning: string };
+  argument?: { prompt: string; position: string; pro: string[]; con: string[] };
+}
+
+export interface HomeworkSummary {
+  docId: string;
+  title: string;
+  whatHappened: string;
+  taught: { idea: string; slides: HomeworkSlide[] }[];
+  exercises: HomeworkExercise[];
+  /** The solution file it was written with. */
+  solutionId: string | null;
+  usage: Usage;
+  generatedBy?: Provenance;
+  createdAt: string;
+}
+
+export interface HomeworkState {
+  summary: HomeworkSummary | null;
+  solutionId: string | null;
+  /** The solution file was added or changed after the summary was written. */
+  stale: boolean;
 }
 
 // ---------- past exams ----------
