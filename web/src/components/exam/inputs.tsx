@@ -67,10 +67,16 @@ function NumberInput({ answer, save, checked }: InputProps<"number">) {
   return <Input aria-label="Your answer" value={text} disabled={checked} onChange={(e) => setText(e.target.value)} onBlur={flush} dir="ltr" placeholder="A number, e.g. 0.25, 3/4 or 2e-3" className="h-12 w-72 max-w-full" />;
 }
 
+/** Picks, shown at once: what's saved comes back a moment later, which would flicker and lose quick clicks. */
+function usePicks(initial: number[], save: (patch: AnswerPatch) => void) {
+  const [picks, setPicks] = useState(initial);
+  return [picks, (next: number[]) => { setPicks(next); save({ picks: next }); }] as const;
+}
+
 function Choice({ item, input, answer, save, checked }: InputProps<"choice">) {
   const many = input.options.filter((o) => o.correct).length > 1;
-  const picks = answer?.picks ?? [];
-  const pick = (i: number) => save({ picks: many ? (picks.includes(i) ? picks.filter((p) => p !== i) : [...picks, i]) : [i] });
+  const [picks, setPicks] = usePicks(answer?.picks ?? [], save);
+  const pick = (i: number) => setPicks(many ? (picks.includes(i) ? picks.filter((p) => p !== i) : [...picks, i]) : [i]);
   return (
     <div role={many ? "group" : "radiogroup"} aria-label="Your answer" className="space-y-2">
       {many && <p className="text-[13px] text-muted">More than one may be right.</p>}
@@ -96,11 +102,11 @@ function Choice({ item, input, answer, save, checked }: InputProps<"choice">) {
 
 function Order({ item, input, answer, save, checked }: InputProps<"order">) {
   const n = input.steps.length;
-  const order = answer?.picks?.length === n ? answer.picks : shuffled(n, item.id);
+  const [order, setOrder] = usePicks(answer?.picks?.length === n ? answer.picks : shuffled(n, item.id), save);
   const move = (from: number, to: number) => {
     const next = [...order];
     next.splice(to, 0, ...next.splice(from, 1));
-    save({ picks: next });
+    setOrder(next);
   };
   return (
     <ol aria-label="Your answer" className="space-y-2">
