@@ -30,6 +30,11 @@ import type {
   ExamMap,
   SharedMatch,
   HomeworkState,
+  ExamState,
+  ExamAttempt,
+  ExamAnswer,
+  HelpLevel,
+  HelpRung,
 } from "../../../../shared/types";
 import type { DueCards } from "../../../../shared/study/quiz";
 
@@ -43,6 +48,15 @@ export class ApiError extends Error {
   }
 }
 
+/** What changed about an answer. null clears a field. */
+export interface AnswerPatch {
+  text?: string;
+  picks?: number[];
+  status?: ExamAnswer["status"] | null;
+  opened?: HelpRung;
+  mark?: ExamAnswer["mark"] | null;
+}
+
 export interface CourseDetail {
   course: Course;
   docs: DocRecord[];
@@ -50,6 +64,8 @@ export interface CourseDetail {
   explained: Record<string, number>;
   /** Per homework file: whether it has a summary, and which file holds its solution. */
   homework: Record<string, { summarized: boolean; solutionId: string | null }>;
+  /** The same for each exam: whether it's ready to practise. */
+  exams: Record<string, { prepared: boolean; solutionId: string | null }>;
   /** The language explanations should be in, and whether it's the course's choice, the default or detected. */
   language: { name: string | null; from: "course" | "default" | "detected" | "none" };
   /** What "Auto" resolves to for this course: the default language, else detected from the slides. */
@@ -167,6 +183,14 @@ export interface DataSource {
   homework: (courseId: string, docId: string) => Promise<HomeworkState>;
   /** Write (or rewrite) a homework's summary, in the background. */
   summarizeHomework: (courseId: string, docId: string) => Promise<JobInfo>;
+  exam: (courseId: string, docId: string) => Promise<ExamState>;
+  /** Find an exam's questions and write their help, answers and marking guide, in the background. */
+  prepareExam: (courseId: string, docId: string) => Promise<JobInfo>;
+  startExam: (courseId: string, docId: string, opts?: { only?: string[]; help?: HelpLevel }) => Promise<ExamAttempt>;
+  setExamHelp: (courseId: string, docId: string, help: HelpLevel) => Promise<ExamAttempt>;
+  saveExamAnswer: (courseId: string, docId: string, itemId: string, patch: AnswerPatch) => Promise<ExamAttempt>;
+  /** Have the AI mark written answers. */
+  markExam: (courseId: string, docId: string, ids: string[]) => Promise<ExamAttempt>;
   glossary: (courseId: string) => Promise<{
     entries: GlossaryEntry[];
     docs: Record<string, string>;

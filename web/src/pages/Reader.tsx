@@ -34,6 +34,7 @@ import { OverviewPanel } from "../components/reader/OverviewPanel";
 import { NotesPanel } from "../components/reader/NotesPanel";
 import { MaterialViewer, type MaterialTarget } from "../components/reader/MaterialViewer";
 import { HomeworkPage } from "./Homework";
+import { ExamPage } from "./Exam";
 import { solutionOwners } from "../../../shared/study/homework";
 import type { DocRecord, SlideExplanation } from "../../../shared/types";
 
@@ -100,12 +101,13 @@ function estimatePerSlide(model: string, detail: string): number {
 export function Reader() {
   const { courseId = "", docId = "" } = useParams();
   const [params] = useSearchParams();
-  // Homework opens on its summary; a link to a page of it (?p=) opens the file itself. Decided
+  // Homework opens on its summary and an exam on its practice board; a link to a page of it (?p=) opens the file itself. Decided
   // here, so the slide reader's keys and progress tracking never run on the summary.
   const detail = useQuery({ queryKey: keys.course(courseId), queryFn: () => api.course(courseId) }).data;
   const doc = detail?.docs.find((d) => d.id === docId);
-  if (detail && doc?.role === "homework" && doc.status === "ready" && !params.has("p") && !solutionOwners(detail.docs).has(docId)) {
-    return <HomeworkPage key={docId} detail={detail} doc={doc} />;
+  if (detail && doc && (doc.role === "homework" || doc.role === "exam") && doc.status === "ready" && !params.has("p") && !solutionOwners(detail.docs).has(docId)) {
+    const Page = doc.role === "exam" ? ExamPage : HomeworkPage;
+    return <Page key={docId} detail={detail} doc={doc} />;
   }
   return (
     <GlossaryProvider courseId={courseId}>
@@ -685,12 +687,12 @@ function DocumentView({ courseId, docId, courseHue, courseName, courseDocs }: { 
           <div className="text-[14.5px] font-semibold truncate" dir="auto">{doc.title}</div>
         </div>
         <div className="ml-auto flex items-center gap-1">
-          {doc.role === "homework" && (
+          {(doc.role === "homework" || doc.role === "exam") && (
             <Link to={`/c/${courseId}/d/${owner?.id ?? docId}`}>
-              <Button size="sm" icon={<ClipboardList className="size-4" />}>{owner ? "Its homework" : "Summary"}</Button>
+              <Button size="sm" icon={<ClipboardList className="size-4" />}>{owner ? (owner.role === "exam" ? "Its exam" : "Its homework") : doc.role === "exam" ? "Practise" : "Summary"}</Button>
             </Link>
           )}
-          {doc.kind === "pdf" && doc.role !== "homework" && can.explain && can.editCourse && (
+          {doc.kind === "pdf" && doc.role !== "homework" && doc.role !== "exam" && can.explain && can.editCourse && (
             <Button
               variant="primary"
               size="sm"

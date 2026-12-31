@@ -1,10 +1,12 @@
 // The ways an exercise can be drawn. The AI picks one per exercise and only fills in data;
 // everything about how it looks is here.
 import { useEffect, useState, type ComponentType } from "react";
-import { AlertTriangle, ArrowRight, Check, CornerDownRight, FlaskConical, Footprints, GalleryVerticalEnd, KeyRound, Link2, ListChecks, Minus, Plus, RotateCcw, Scale, Workflow, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, ClipboardCheck, CornerDownRight, FlaskConical, Footprints, GalleryVerticalEnd, KeyRound, Link2, ListChecks, Minus, Plus, RotateCcw, Scale, Workflow, X } from "lucide-react";
+import { useLocalStorage } from "../../lib/hooks";
 import { cx, textDir } from "../../lib/util";
 import { Markdown } from "../Markdown";
 import { partDepths, pieceColumns } from "../../../../shared/study/homework";
+import { Blocks } from "../blocks";
 import { Answer, KeyIdea, Peek, Source, useHomework } from "./parts";
 import type { HomeworkExercise, HomeworkLayout, HomeworkPart } from "../../../../shared/types";
 
@@ -32,7 +34,7 @@ function FlipCard({ ex, part }: { ex: HomeworkExercise; part: HomeworkPart }) {
   const [flipped, setFlipped] = useState(false);
   useEffect(() => setFlipped(false), [recall]);
   return (
-    <article className={cx("flex flex-col rounded-2xl border p-4 min-h-40 transition-colors", flipped ? "bg-accent-soft/50 border-[var(--accent-line)]" : "bg-surface-2 border-line")}>
+    <article className={cx("min-w-0 flex flex-col rounded-2xl border p-4 min-h-40 transition-colors", flipped ? "bg-accent-soft/50 border-[var(--accent-line)]" : "bg-surface-2 border-line", flipped && part.blocks && "sm:col-span-full")}>
       <div className="flex items-center gap-2">
         <Label>{part.label}</Label>
         <span className="text-[11.5px] font-semibold text-muted" dir="ltr">{flipped ? "Answer" : "Question"}</span>
@@ -42,6 +44,7 @@ function FlipCard({ ex, part }: { ex: HomeworkExercise; part: HomeworkPart }) {
         {flipped ? (
           <>
             <Markdown className={small}>{part.answer}</Markdown>
+            <Blocks blocks={part.blocks} />
             <KeyIdea>{part.keyIdea}</KeyIdea>
           </>
         ) : (
@@ -90,6 +93,7 @@ function PartBody({ ex, part, id }: { ex: HomeworkExercise; part: HomeworkPart; 
         </div>
         <Answer id={id} className="space-y-2.5">
           <Markdown className={small}>{part.answer}</Markdown>
+          <Blocks blocks={part.blocks} />
           <KeyIdea>{part.keyIdea}</KeyIdea>
           <Source source={part.source} />
         </Answer>
@@ -231,7 +235,7 @@ function Sheet({ ex }: LayoutProps) {
               </ul>
               <div className="mt-2.5">
                 {marked ? (
-                  <div className="space-y-2"><KeyIdea>{p.keyIdea}</KeyIdea><Source source={p.source} /></div>
+                  <div className="space-y-2"><Blocks blocks={p.blocks} /><KeyIdea>{p.keyIdea}</KeyIdea><Source source={p.source} /></div>
                 ) : (
                   <button onClick={() => show(id)} className="min-h-8 text-[13px] font-semibold text-accent-ink hover:underline">Mark the right answer</button>
                 )}
@@ -300,6 +304,55 @@ function Argument({ ex }: LayoutProps) {
   );
 }
 
+// ---------- spec board: an assignment that is a list of demands ----------
+
+function Spec({ ex }: LayoutProps) {
+  const { doc } = useHomework();
+  const s = ex.spec!;
+  const [met, setMet] = useLocalStorage<number[]>(`lsh-hw-spec:${doc.id}:${ex.id}:${s.requirements.length}`, []);
+  const side = (title: string, items: string[], warn?: boolean) =>
+    items.length > 0 && (
+      <div>
+        <h3 className="text-[13px] font-semibold text-accent-ink">{title}</h3>
+        <ul className="mt-1.5 space-y-1.5">
+          {items.map((t, i) => (
+            <li key={i} className="flex gap-2">
+              {warn ? <AlertTriangle className="size-4 mt-1 shrink-0 text-warn" /> : <Minus className="size-4 mt-1 shrink-0 text-muted" />}
+              <Markdown className="text-[13.5px]! flex-1 min-w-0">{t}</Markdown>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  return (
+    <>
+      <div className="grid md:grid-cols-[1.6fr_1fr] gap-x-8 gap-y-6">
+        <div>
+          <h3 className="text-[13px] font-semibold text-accent-ink">What it has to do <bdi className="text-muted font-medium">{met.length} of {s.requirements.length}</bdi></h3>
+          <ul className="mt-1.5 divide-y divide-line border-y border-line">
+            {s.requirements.map((r, i) => {
+              const on = met.includes(i);
+              return (
+                <li key={i}>
+                  <button role="checkbox" aria-checked={on} onClick={() => setMet(on ? met.filter((x) => x !== i) : [...met, i])} className="w-full text-start flex gap-3 py-2.5 hover:bg-surface-2">
+                    <span className={cx("mt-0.5 size-5 shrink-0 rounded-md border-2 grid place-items-center", on ? "bg-good border-good text-white" : "border-line-2")}>{on && <Check className="size-3.5" />}</span>
+                    <span className="min-w-0">
+                      <Markdown noTerms className={cx(small, on && "text-muted!")}>{r.what}</Markdown>
+                      {r.detail && <Markdown noTerms className="text-[13px]! text-muted!">{r.detail}</Markdown>}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <div className="space-y-5">{side("What you're given", s.given)}{side("What to hand in", s.submit)}{side("Easy to get wrong", s.traps, true)}</div>
+      </div>
+      <AsAsked ex={ex} />
+    </>
+  );
+}
+
 export const LAYOUT: Record<HomeworkLayout, { label: string; Icon: typeof Check; View: ComponentType<LayoutProps> }> = {
   cards: { label: "Cards", Icon: GalleryVerticalEnd, View: Cards },
   staircase: { label: "Staircase", Icon: Footprints, View: Staircase },
@@ -308,6 +361,7 @@ export const LAYOUT: Record<HomeworkLayout, { label: string; Icon: typeof Check;
   sheet: { label: "Answer sheet", Icon: ListChecks, View: Sheet },
   lab: { label: "Lab notebook", Icon: FlaskConical, View: Lab },
   argument: { label: "Argument map", Icon: Scale, View: Argument },
+  spec: { label: "Spec board", Icon: ClipboardCheck, View: Spec },
 };
 
 /** Which way the exercise runs, from its own words. */

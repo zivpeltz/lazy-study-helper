@@ -11,4 +11,4 @@ export const can = api.capabilities;
 export const hasJobs = can.explain || can.upload || can.driveImport;
 
 export { ApiError } from "./data/types";
-export type { Capabilities, CourseDetail, DataSource, DocDetail, ExplainedList, LoadedImage, PageImageRequest } from "./data/types";
+export type { AnswerPatch, Capabilities, CourseDetail, DataSource, DocDetail, ExplainedList, LoadedImage, PageImageRequest } from "./data/types";

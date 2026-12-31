@@ -23,7 +23,7 @@ test("a homework is summarized from its page, with its solution found by name", 
   await page.getByRole("button", { name: "Summarize" }).click();
   await expect(page.getByRole("heading", { name: "Practising gradient descent" })).toBeVisible({ timeout: 20_000 });
   const { summary, stale } = await state(request, h);
-  expect(summary!.exercises.map((e) => e.layout)).toEqual(["cards", "staircase", "proof", "blueprint", "sheet", "lab", "argument"]);
+  expect(summary!.exercises.map((e) => e.layout)).toEqual(["cards", "staircase", "proof", "blueprint", "sheet", "lab", "argument", "spec", "staircase"]);
   expect(summary!.solutionId).toBe(h.solutionId);
   expect(summary!.exercises[0].slides.length).toBe(1);
   expect(stale).toBe(false);
@@ -80,6 +80,39 @@ test("the peek shows a crop of the original, and leads to the file", async ({ pa
   await expect(page.getByRole("heading", { name: "Practising gradient descent" })).toBeVisible();
 });
 
+test("every kind of block is drawn, and an unknown one is left out", async ({ page, request, state: s }) => {
+  await summarized(request, s.homework);
+  await page.goto(url(s.homework));
+  const ex = page.locator("#ex9");
+  const { summary } = await state(request, s.homework);
+  const types = summary!.exercises[8].parts.flatMap((p) => p.blocks ?? []).map((b) => b.type);
+  expect(types.length).toBeGreaterThanOrEqual(8);
+  for (const t of types) await expect(ex.locator(`[data-block=${t}]`)).toBeVisible();
+  await expect(page.locator("[data-block=hologram]")).toHaveCount(0);
+
+  // The formulas and their stylesheet come from the same KaTeX: an exponent is smaller than its base.
+  const [base, exponent] = await ex.locator("[data-block=calculation] .katex-html").filter({ hasText: "12000" }).evaluate((n) => {
+    const size = (e: Element) => parseFloat(getComputedStyle(e).fontSize);
+    return [size(n), size(n.querySelector(".msupsub .mord")!)];
+  });
+  expect(exponent).toBeLessThan(base * 0.8);
+
+  const lines = ex.locator("[data-block=derivation]");
+  await lines.getByRole("button", { name: "Cover the steps" }).click();
+  await expect(lines.getByRole("listitem")).toHaveCount(1);
+  await lines.getByRole("button", { name: "Next line" }).press("Enter");
+  await expect(lines.getByRole("listitem")).toHaveCount(2);
+
+  const trace = ex.locator("[data-block=trace]");
+  await trace.getByRole("button", { name: "Next step" }).press("Enter");
+  await expect(trace.getByText("2 / 3")).toBeVisible();
+
+  const tree = ex.locator("[data-block=tree]");
+  await expect(tree.getByText("eta", { exact: true })).toBeVisible();
+  await tree.getByRole("button", { name: "Fold this branch" }).first().click();
+  await expect(tree.getByText("eta", { exact: true })).toHaveCount(0);
+});
+
 test("search finds an exercise and opens it", async ({ page, request, state: s }) => {
   await summarized(request, s.homework);
   await page.goto(`/c/${s.homework.courseId}/study?tab=search`);
@@ -105,7 +138,7 @@ for (const key of ["homework", "homeworkHebrew"] as const) {
       await page.setViewportSize(IPAD[size]);
       await page.goto(url(s[key]));
       const sections = page.locator("section[id^=ex]");
-      await expect(sections).toHaveCount(7);
+      await expect(sections).toHaveCount(9);
       for (const el of await sections.all()) {
         await expect(el).toHaveAttribute("dir", key === "homework" ? "ltr" : "rtl");
         expect(await el.evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(1);
@@ -113,7 +146,7 @@ for (const key of ["homework", "homeworkHebrew"] as const) {
       expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
       if (process.env.LSH_SHOTS) {
         // The page scrolls inside itself: make the window tall enough to hold all of it.
-        await page.setViewportSize({ width: IPAD[size].width, height: 5200 });
+        await page.setViewportSize({ width: IPAD[size].width, height: 9000 });
         await page.screenshot({ path: `${process.env.LSH_SHOTS}/${key}-${size}.png` });
       }
     });

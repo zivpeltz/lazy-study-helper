@@ -55,6 +55,10 @@ web/      React + Vite + Tailwind; TanStack Query for data
 
 - [x] v0.1: courses, sections, upload, reader with pointers + citations, overviews, chat, Drive import, BYOK settings
 - [x] Homework summaries: what each exercise was, what it taught, and its answers in short, in a layout that suits the exercise (`server/ai/homework.ts`, `web/src/components/homework/`)
+- [x] Answers in blocks (derivation, calculation, plot, table, trace, tree, marked answer, must-mention): one file each in `shared/blocks/`, drawn in `web/src/components/blocks/`; `shared/blocks/define.ts` says how to add one
+- [x] Exam practice, untimed: board, help that opens a step at a time, marking and another go (`server/ai/exam.ts`, `web/src/pages/Exam.tsx`)
+- [ ] More blocks: live formula, matrix steps, geometry, probability tree, proof skeleton, state machine, timeline
+- [ ] More exam practice: timed runs, drills by topic, mixed mocks, answers by photo
 - [ ] Exam prep: practice questions per section from "check yourself" items, spaced repetition
 - [ ] Course-wide search across slides and material
 - [ ] Glossary of key terms per course (already collected per slide)

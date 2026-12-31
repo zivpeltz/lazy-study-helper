@@ -1,4 +1,4 @@
-// Generates a small sample course (a slide deck, a textbook chapter, and a homework with its solution) for trying the app.
+// Generates a small sample course (a slide deck, a textbook chapter, and a homework and an exam with their solutions) for trying the app.
 // Usage: npx tsx scripts/make-sample.ts [outDir]
 import fs from "node:fs";
 import path from "node:path";
@@ -118,8 +118,8 @@ async function book() {
   fs.writeFileSync(path.join(out, "Textbook - Chapter 4 Optimization.pdf"), await pdf.save());
 }
 
-/** Two pages, the second exercise running over the page break. */
-async function homework(name: string, pages: string[][]) {
+/** Plain pages of text: a homework, an exam, or a solution. */
+async function sheet(name: string, pages: string[][]) {
   const pdf = await PDFDocument.create();
   const reg = await pdf.embedFont(StandardFonts.Helvetica);
   for (const lines of pages) {
@@ -131,9 +131,13 @@ async function homework(name: string, pages: string[][]) {
 
 await slides();
 await book();
-await homework("HW3.pdf", [
+await sheet("HW3.pdf", [
   ["Homework 3: gradient descent", "Question 1. Run the update rule w(t+1) = w(t) - eta * grad L(w(t)) from w = 1.", "a. What is the learning rate doing here?", "b. When does the gradient get close to zero?", "Question 2. Write the training loop."],
   ["c. Use a random mini-batch to estimate the gradient.", "Question 3. What happens when the learning rate is too large?"],
 ]);
-await homework("HW3_sol.pdf", [["Homework 3: solution", "Question 1. w = 0.8, then 0.64.", "Question 3. It overshoots and diverges."]]);
+await sheet("HW3_sol.pdf", [["Homework 3: solution", "Question 1. w = 0.8, then 0.64.", "Question 3. It overshoots and diverges."]]);
+await sheet("Exam 2024.pdf", [
+  ["Final exam 2024. Closed book. 90 minutes.", "Question 1. Let L(w) = w^2. a. Why do the steps get smaller? b. What is w1 for w0 = 1 and eta = 0.1?", "Question 2. What happens when the step is far too large?", "Question 3. Put one training step in order.", "Question 4. Derive the best w.", "Question 5. Write the update."],
+]);
+await sheet("Exam 2024 solution.pdf", [["Final exam 2024: solution", "Question 1. b. 0.8", "Question 2. It diverges."]]);
 console.log(`Sample course written to ${out}`);

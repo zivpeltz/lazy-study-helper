@@ -1,4 +1,5 @@
 // Types shared by the server and the web UI.
+import type { Block } from "./blocks/index.ts";
 
 export type DocRole = "slides" | "reading" | "homework" | "exam" | "other";
 export type SectionKind = "lecture" | "tutorial" | "week" | "topic" | "other";
@@ -62,7 +63,7 @@ export interface DocRecord {
   createdAt: string;
   order: number;
   source?: { type: "upload" } | { type: "drive"; fileId: string; path: string };
-  /** Homework only: the file with its solution. Missing = matched by file name; null = none, chosen by the user. */
+  /** Homework and exams: the file with its solution. Missing = matched by file name; null = none, chosen by the user. */
   solutionId?: string | null;
 }
 
@@ -243,7 +244,7 @@ export interface PublicSettings {
 
 export interface JobInfo {
   id: string;
-  type: "process-doc" | "drive-import" | "explain-deck" | "drive-scan" | "summarize-homework";
+  type: "process-doc" | "drive-import" | "explain-deck" | "drive-scan" | "summarize-homework" | "prepare-exam";
   title: string;
   courseId?: string;
   docId?: string;
@@ -449,7 +450,7 @@ export interface SearchHit {
 // ---------- homework summaries ----------
 
 /** How an exercise is drawn. The AI picks one per exercise; see shared/study/homework.ts. */
-export type HomeworkLayout = "cards" | "staircase" | "proof" | "blueprint" | "sheet" | "lab" | "argument";
+export type HomeworkLayout = "cards" | "staircase" | "proof" | "blueprint" | "sheet" | "lab" | "argument" | "spec";
 
 /** A strip of a page, 0..1 from its top. */
 export interface HomeworkPlace {
@@ -479,6 +480,8 @@ export interface HomeworkPart {
   takes: string;
   /** Multiple choice and true/false. */
   options: { text: string; correct: boolean; why: string }[];
+  /** Shown after the answer: a plot, a derivation, a tree… See shared/blocks/. */
+  blocks?: Block[];
 }
 
 export interface HomeworkExercise {
@@ -496,6 +499,7 @@ export interface HomeworkExercise {
   blueprint?: { built: string; pieces: { name: string; role: string; from: string[] }[]; tricky: string[]; code?: { caption: string; language: string; text: string } };
   lab?: { question: string; method: string; result: string; meaning: string };
   argument?: { prompt: string; position: string; pro: string[]; con: string[] };
+  spec?: { given: string[]; requirements: { what: string; detail: string }[]; submit: string[]; traps: string[] };
 }
 
 export interface HomeworkSummary {
@@ -548,4 +552,93 @@ export interface SharedMatch {
   docTitle: string;
   matchedPages: number;
   copied: number;
+}
+
+// ---------- practising exams ----------
+
+/** How a question is answered; see web/src/components/exam/inputs.tsx. */
+export type ExamInput =
+  | { kind: "text" | "math" | "code" }
+  | { kind: "number"; value: number; unit: string }
+  | { kind: "choice"; options: { text: string; correct: boolean }[] }
+  | { kind: "order"; steps: string[] };
+
+/** One thing to answer: a question, or one part of it. */
+export interface ExamItem {
+  id: string;
+  /** The question it belongs to, e.g. "2", and its own label within it, e.g. "b" (empty without parts). */
+  question: string;
+  part: string;
+  /** Text shared by the question's parts. */
+  stem: string;
+  asked: string;
+  /** Shown with the question when its text alone isn't enough. */
+  figure: boolean;
+  where: HomeworkPlace[];
+  points: number;
+  input: ExamInput;
+  topic: string;
+  nudge: string;
+  firstStep: string;
+  keyIdea: string;
+  slides: HomeworkSlide[];
+  /** The slides were only matched by keywords. */
+  slidesWeak: boolean;
+  readings: { docId: string; docTitle: string; page: number; pageEnd: number; heading?: string; quote: string }[];
+  answer: string;
+  blocks?: Block[];
+  source: "solution" | "ai";
+  guide: { what: string; points: number }[];
+}
+
+export interface ExamPaper {
+  docId: string;
+  instructions: string;
+  minutes: number | null;
+  rule: string;
+  items: ExamItem[];
+  solutionId: string | null;
+  usage: Usage;
+  generatedBy?: Provenance;
+  createdAt: string;
+}
+
+/** What the help corner can reveal, least first. */
+export type HelpRung = "nudge" | "topic" | "material" | "step" | "idea" | "answer";
+/** No help · ask first · the material always open. */
+export type HelpLevel = "none" | "ask" | "open";
+
+export interface ExamMark {
+  points: number;
+  by: "self" | "ai" | "auto";
+  feedback?: string;
+  missing?: string[];
+}
+
+export interface ExamAnswer {
+  text?: string;
+  /** Choice: the options picked. Order: the steps' positions, as arranged. */
+  picks?: number[];
+  status?: "done" | "later";
+  /** Help opened before the answer was checked. */
+  opened?: HelpRung[];
+  mark?: ExamMark;
+  updatedAt: string;
+}
+
+export interface ExamAttempt {
+  /** Which version of the paper it's for (its createdAt). */
+  paper: string;
+  startedAt: string;
+  help: HelpLevel;
+  /** Only these questions (a retry); missing = the whole exam. */
+  only?: string[];
+  answers: Record<string, ExamAnswer>;
+}
+
+export interface ExamState {
+  paper: ExamPaper | null;
+  attempt: ExamAttempt | null;
+  solutionId: string | null;
+  stale: boolean;
 }

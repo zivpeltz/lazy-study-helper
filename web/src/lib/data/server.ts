@@ -28,6 +28,8 @@ import type {
   ExamMap,
   SharedMatch,
   HomeworkState,
+  ExamState,
+  ExamAttempt,
 } from "../../../../shared/types";
 import { ApiError, type Capabilities, type CourseDetail, type DataSource, type DocDetail, type ExplainedList } from "./types";
 
@@ -200,6 +202,12 @@ export const serverSource: DataSource = {
   makeOverview: (courseId: string, docId: string, force = false) => req<DeckOverview>("POST", `${d(courseId, docId)}/overview`, { force }),
   homework: (courseId, docId) => req<HomeworkState>("GET", `${d(courseId, docId)}/homework`),
   summarizeHomework: (courseId, docId) => req<JobInfo>("POST", `${d(courseId, docId)}/homework`),
+  exam: (courseId, docId) => req<ExamState>("GET", `${d(courseId, docId)}/exam`),
+  prepareExam: (courseId, docId) => req<JobInfo>("POST", `${d(courseId, docId)}/exam`),
+  startExam: (courseId, docId, opts = {}) => req<ExamAttempt>("POST", `${d(courseId, docId)}/exam/attempt`, opts),
+  setExamHelp: (courseId, docId, help) => req<ExamAttempt>("PATCH", `${d(courseId, docId)}/exam/attempt`, { help }),
+  saveExamAnswer: (courseId, docId, itemId, patch) => req<ExamAttempt>("PUT", `${d(courseId, docId)}/exam/attempt/${itemId}`, patch),
+  markExam: (courseId, docId, ids) => req<ExamAttempt>("POST", `${d(courseId, docId)}/exam/mark`, { ids }),
   glossary: (courseId: string) =>
     req<{
       entries: GlossaryEntry[];

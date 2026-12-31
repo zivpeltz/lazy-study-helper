@@ -43,6 +43,7 @@ import {
 } from "../ai/explain.ts";
 import { getHomework, homeworkState, summarizeHomework } from "../ai/homework.ts";
 import { solutionFor } from "../../shared/study/homework.ts";
+import { getExam } from "../ai/exam.ts";
 import { friendlyError } from "../ai/client.ts";
 import { getGlossary, deleteTerm, updateTerm, forgetDoc } from "../store/glossary.ts";
 import { termsInOtherLanguage, translateDictionary } from "../ai/terms.ts";
@@ -128,8 +129,10 @@ coursesRouter.get(
     const explained: Record<string, number> = {};
     for (const d of docs) if (d.role === "slides") explained[d.id] = countExplained(courseId, d.id);
     const homework: Record<string, { summarized: boolean; solutionId: string | null }> = {};
+    const exams: Record<string, { prepared: boolean; solutionId: string | null }> = {};
+    for (const d of docs) if (d.role === "exam") exams[d.id] = { prepared: Boolean(getExam(courseId, d.id)), solutionId: solutionFor(d, docs)?.id ?? null };
     for (const d of docs) if (d.role === "homework") homework[d.id] = { summarized: Boolean(getHomework(courseId, d.id)), solutionId: solutionFor(d, docs)?.id ?? null };
-    res.json({ course, docs, progress: getProgress(courseId), explained, homework, language: expectedLanguage(courseId), autoLanguage: expectedLanguage(courseId, { ignoreCourse: true }) });
+    res.json({ course, docs, progress: getProgress(courseId), explained, homework, exams, language: expectedLanguage(courseId), autoLanguage: expectedLanguage(courseId, { ignoreCourse: true }) });
   }),
 );
 

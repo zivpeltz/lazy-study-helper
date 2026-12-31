@@ -378,10 +378,12 @@ function DocRow({ doc, data, siblings, compact }: { doc: DocRecord; data: Course
   const p = data.progress[doc.id];
   const explained = data.explained[doc.id] ?? 0;
   const ready = doc.status === "ready";
-  const href = `/c/${courseId}/d/${doc.id}${p && doc.role !== "homework" ? `?p=${p.lastPage}` : ""}`;
+  const href = `/c/${courseId}/d/${doc.id}${p && doc.role !== "homework" && doc.role !== "exam" ? `?p=${p.lastPage}` : ""}`;
   const solves = solutionOwners(data.docs).get(doc.id);
   const homework = solves ? undefined : data.homework[doc.id];
-  const solution = homework?.solutionId ? data.docs.find((d) => d.id === homework.solutionId) : undefined;
+  const exam = solves ? undefined : data.exams[doc.id];
+  const solutionId = (homework ?? exam)?.solutionId;
+  const solution = solutionId ? data.docs.find((d) => d.id === solutionId) : undefined;
   const isDeck = doc.role === "slides" && doc.kind === "pdf";
 
   return (
@@ -452,6 +454,7 @@ function DocRow({ doc, data, siblings, compact }: { doc: DocRecord; data: Course
               {doc.role !== "slides" && !doc.hasText && <Badge tone="warn">no text found</Badge>}
               {homework?.summarized && <Badge tone="accent">summarized</Badge>}
               {homework && !homework.summarized && can.explain && <span className="text-accent-ink font-medium">open to summarize</span>}
+              {exam && (exam.prepared ? <Badge tone="accent">ready to practise</Badge> : can.explain && <span className="text-accent-ink font-medium">open to practise</span>)}
               {solution && <span className="truncate" dir="auto">· solution: {solution.title}</span>}
               {solves && <span className="truncate" dir="auto">· solution of {solves.title}</span>}
             </>

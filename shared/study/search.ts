@@ -1,5 +1,6 @@
 // Searching a course: slides (their text and explanations), notes, the dictionary and the
 // written material. Keyword search (BM25), no AI call. Pure logic: the caller loads the data.
+import { blocksText } from "../blocks/index.ts";
 import { BM25, tokenize } from "./bm25.ts";
 import { pickChunks, type MaterialIndex } from "./retrieve.ts";
 import type { DeckExplanations } from "./quiz.ts";
@@ -39,7 +40,7 @@ export function buildSearchIndex({ decks, notes, glossary, homework = [] }: Sear
   for (const { doc, summary } of homework) {
     for (const ex of summary.exercises) {
       const title = [ex.label, ex.title].filter(Boolean).join(" · ");
-      const text = [ex.gist, ...ex.parts.flatMap((p) => [p.asked, p.answer, p.keyIdea])].filter(Boolean).map(plain).join("\n");
+      const text = [ex.gist, ...ex.parts.flatMap((p) => [p.asked, p.answer, p.keyIdea, blocksText(p.blocks)])].filter(Boolean).map(plain).join("\n");
       bm25.add({ kind: "homework", docId: doc.id, docTitle: doc.title, exerciseId: ex.id, title, text }, `${title}\n${ex.topic}\n${text}`);
     }
   }

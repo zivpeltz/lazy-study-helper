@@ -1,3 +1,5 @@
+import { BLOCKS } from "../../shared/blocks/index.ts";
+
 // The fake AI's homework: one exercise per layout, so every layout can be seen and tested.
 type Raw = Record<string, unknown>;
 
@@ -28,6 +30,7 @@ export function mockHomework(props: Record<string, unknown>, text: string): Raw 
     blueprint: { built: "", pieces: [], tricky: [], code_caption: "", code_language: "", code: "" },
     lab: { question: "", method: "", result: "", meaning: "" },
     argument: { prompt: "", position: "", points_for: [], points_against: [] },
+    spec: { given: [], requirements: [], hand_in: [], traps: [] },
   };
   const ex = (n: number, layout: string, en: string, hebrew: string, more: Raw) => ({
     label: String(n),
@@ -97,6 +100,19 @@ export function mockHomework(props: Record<string, unknown>, text: string): Raw 
         points_against: [t("Noisy path", "מסלול רועש")],
       },
     }),
+    ex(8, "spec", "The final trainer", "המאמן הסופי", {
+      spec: {
+        given: [t("A CSV of points", "קובץ CSV של נקודות")],
+        requirements: [
+          { what: t("Reads the file", "קורא את הקובץ"), detail: "" },
+          { what: t("Stops when the gradient is small", "עוצר כשהגרדיאנט קטן"), detail: t("Below 0.001.", "מתחת ל-0.001.") },
+        ],
+        hand_in: [t("One zip", "קובץ zip אחד")],
+        traps: [t("An empty file must not crash it.", "קובץ ריק לא אמור להפיל אותה.")],
+      },
+    }),
+    // One part per block, so every block can be seen and tested.
+    ex(9, "staircase", "Every kind of answer", "כל סוגי התשובות", { parts: BLOCKS.map((b, i) => part(`9.${i + 1}`, 1, { blocks: [{ type: b.type, ...b.sample }, { type: "hologram" }] })) }),
   ];
   const intro = {
     title: t("Practising gradient descent", "תרגול מורד הגרדיאנט"),
@@ -106,10 +122,10 @@ export function mockHomework(props: Record<string, unknown>, text: string): Raw 
       { idea: t("Mini-batches trade accuracy for speed.", "אצוות קטנות מוותרות על דיוק לטובת מהירות."), slide_ids: [] },
     ],
   };
-  if ("exercise_plan" in props) {
-    return { ...intro, exercise_plan: exercises.map((e) => ({ label: e.label, title: e.title, first_page: 1, last_page: 1, solution_first_page: 0, solution_last_page: 0 })) };
+  if ("plan" in props) {
+    return { ...intro, plan: exercises.map((e) => ({ label: e.label, title: e.title, first_page: 1, last_page: 1, solution_first_page: 0, solution_last_page: 0, block_types: ["plot", "tree"] })) };
   }
-  if ("what_happened" in props) return { ...intro, exercises };
+  if ("what_happened" in props) return { ...intro, items: exercises };
   const asked = new Set([...text.matchAll(/^- (\d+): /gm)].map((m) => m[1]));
-  return { exercises: exercises.filter((e) => asked.has(e.label)) };
+  return { items: exercises.filter((e) => asked.has(e.label)) };
 }

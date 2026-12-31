@@ -77,9 +77,27 @@ export function SlideLinks({ slides }: { slides: HomeworkSlide[] }) {
   );
 }
 
+/** The strips of the original file that hold a question. */
+export function Original({ where }: { where: HomeworkPlace[] }) {
+  const { courseId, doc, pages } = useHomework();
+  return where.map((w) => {
+    const page = pages[w.page - 1];
+    if (!page) return null;
+    if (doc.kind !== "pdf") return <div key={w.page} className="p-5 bg-surface whitespace-pre-wrap text-sm" dir="auto">{page.text}</div>;
+    const part = w.bottom - w.top;
+    return (
+      <div key={w.page} className="relative overflow-hidden" style={{ aspectRatio: `${page.width}/${page.height * part}` }}>
+        <div className="absolute inset-x-0" style={{ height: `${100 / part}%`, top: `${(-w.top / part) * 100}%` }}>
+          <PageImage courseId={courseId} docId={doc.id} page={w.page} width={1200} className="absolute inset-0 size-full" alt={`Page ${w.page} of the original`} />
+        </div>
+      </div>
+    );
+  });
+}
+
 /** Opens just this question of the original file. */
 export function Peek({ where, name, compact }: { where: HomeworkPlace[]; name: string; compact?: boolean }) {
-  const { courseId, doc, pages } = useHomework();
+  const { courseId, doc } = useHomework();
   const [open, setOpen] = useState(false);
   if (!where.length) return null;
   return (
@@ -100,21 +118,7 @@ export function Peek({ where, name, compact }: { where: HomeworkPlace[]; name: s
         subtitle={<span dir="auto">{doc.title}, page {where[0].page}</span>}
         footer={<Link to={`/c/${courseId}/d/${doc.id}?p=${where[0].page}`}><Button size="sm">Open the whole file here</Button></Link>}
       >
-        <div className="max-h-[65vh] overflow-y-auto rounded-xl border border-line bg-white">
-          {where.map((w) => {
-            const page = pages[w.page - 1];
-            if (!page) return null;
-            if (doc.kind !== "pdf") return <div key={w.page} className="p-5 bg-surface whitespace-pre-wrap text-sm" dir="auto">{page.text}</div>;
-            const part = w.bottom - w.top;
-            return (
-              <div key={w.page} className="relative overflow-hidden" style={{ aspectRatio: `${page.width}/${page.height * part}` }}>
-                <div className="absolute inset-x-0" style={{ height: `${100 / part}%`, top: `${(-w.top / part) * 100}%` }}>
-                  <PageImage courseId={courseId} docId={doc.id} page={w.page} width={1200} className="absolute inset-0 size-full" alt={`Page ${w.page} of the original`} />
-                </div>
-              </div>
-            );
-          })}
-        </div>
+        <div className="max-h-[65vh] overflow-y-auto rounded-xl border border-line bg-white"><Original where={where} /></div>
       </Modal>
     </>
   );

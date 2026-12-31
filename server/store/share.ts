@@ -22,7 +22,7 @@ export interface ExportOptions {
 function keep(rel: string, opts: ExportOptions): boolean {
   const parts = rel.split("/");
   const withChats = Boolean(opts.chats);
-  if (rel === "progress.json" || rel === "study.json") return false;
+  if (rel === "progress.json" || rel === "study.json" || parts[0] === "attempts") return false;
   if (parts[0] === "shared") return false; // explanations received from others
   if (parts[0] === "notes" && !opts.notes) return false;
   if (opts.explanationsOnly) {

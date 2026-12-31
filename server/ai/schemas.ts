@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BLOCK_TYPES, blocksJsonSchema } from "../../shared/blocks/index.ts";
 
 // JSON Schema helpers for structured outputs: every object is closed and every property required.
 type JS = Record<string, unknown>;
@@ -254,12 +255,15 @@ export const summarySchema = z.object({
 
 const slideIds = arr(str(), "Ids from <candidate_slides>, e.g. S4: slides that really teach this. Empty if none does.");
 
-const homeworkExercise = obj({
+/** Blocks after an answer, e.g. a plot or a derivation. */
+const blocksOf = (types: readonly string[]): JS => ({ ...blocksJsonSchema(types), description: "Usually empty. Only when showing beats telling: see <blocks>." });
+
+const homeworkExercise = (blockTypes: readonly string[]) => obj({
   label: str("The exercise as the homework names it, e.g. '1', 'Question 2', 'Part B', 'שאלה 3'."),
   title: str("A short title of your own: what it's about."),
   topic: str("1-3 words."),
   gist: str("One or two sentences: what this exercise had you do."),
-  layout: en(["cards", "staircase", "proof", "blueprint", "sheet", "lab", "argument"]),
+  layout: en(["cards", "staircase", "proof", "blueprint", "sheet", "lab", "argument", "spec"]),
   layout_reason: str("One short sentence: why this layout suits it."),
   page: int("Page of the homework it starts on."),
   first_block: str("Id of its first text block, e.g. 2:b5. Empty if the page has none."),
@@ -277,6 +281,7 @@ const homeworkExercise = obj({
       last_block: str("Id of its last text block, or empty."),
       uses: arr(str(), "Labels of earlier parts of this exercise whose result it uses. Usually empty."),
       takes: str("What it takes from them, in a few words. Empty if it uses none."),
+      blocks: blocksOf(blockTypes),
       options: arr(obj({ text: str(), correct: { type: "boolean" }, why: str("For the right choice and a tempting wrong one: why. Else empty.") }), "Multiple choice and true/false only."),
     }),
     "At least one.",
@@ -295,6 +300,15 @@ const homeworkExercise = obj({
   ),
   lab: obj({ question: str(), method: str(), result: str(), meaning: str() }, "Fill for layout lab; else empty."),
   argument: obj({ prompt: str(), position: str(), points_for: arr(str()), points_against: arr(str()) }, "Fill for layout argument; else empty."),
+  spec: obj(
+    {
+      given: arr(str(), "What you're handed: files, inputs, formats."),
+      requirements: arr(obj({ what: str("One thing the work must do, checkable."), detail: str("May be empty.") })),
+      hand_in: arr(str(), "What to submit and how."),
+      traps: arr(str(), "What's easy to get wrong."),
+    },
+    "Fill for layout spec; else empty.",
+  ),
 });
 
 const homeworkIntro = {
@@ -303,24 +317,26 @@ const homeworkIntro = {
   taught: arr(obj({ idea: str("One sentence."), slide_ids: slideIds }), "2-6 things it taught."),
 };
 
-export const homeworkJsonSchema = obj({ ...homeworkIntro, exercises: arr(homeworkExercise, "In order.") });
-/** Long homework, first call: what's in it. */
+export const homeworkJsonSchema = (blockTypes: readonly string[]) => obj({ ...homeworkIntro, items: arr(homeworkExercise(blockTypes), "The exercises, in order.") });
+/** Long papers, first call: what's in them. */
+const paperPlan = arr(
+  obj({
+    label: str(),
+    title: str(),
+    first_page: int(),
+    last_page: int(),
+    solution_first_page: int("Where its solution starts in the solution file; 0 if unknown or none."),
+    solution_last_page: int(),
+    block_types: arr(en(BLOCK_TYPES), "Blocks that would help its answer. Often none."),
+  }),
+  "Every exercise or question, in order.",
+);
 export const homeworkPlanJsonSchema = obj({
   ...homeworkIntro,
-  exercise_plan: arr(
-    obj({
-      label: str(),
-      title: str(),
-      first_page: int(),
-      last_page: int(),
-      solution_first_page: int("Where its solution starts in the solution file; 0 if unknown or none."),
-      solution_last_page: int(),
-    }),
-    "Every exercise, in order.",
-  ),
+  plan: paperPlan,
 });
 /** Long homework, later calls: a few exercises at a time. */
-export const homeworkGroupJsonSchema = obj({ exercises: arr(homeworkExercise, "The exercises asked for, in order.") });
+export const homeworkGroupJsonSchema = (blockTypes: readonly string[]) => obj({ items: arr(homeworkExercise(blockTypes), "The exercises asked for, in order.") });
 
 const text = z.string().default("");
 const texts = z.array(z.string()).default([]);
@@ -348,6 +364,7 @@ export const homeworkExerciseSchema = z.object({
         last_block: text,
         uses: texts,
         takes: text,
+        blocks: z.unknown().optional(), // checked one by one: see toBlocks
         options: z.array(z.object({ text: z.string(), correct: z.boolean(), why: text })).default([]),
       }),
     )
@@ -367,11 +384,114 @@ export const homeworkExerciseSchema = z.object({
     .catch(null),
   lab: z.object({ question: text, method: text, result: text, meaning: text }).nullish().catch(null),
   argument: z.object({ prompt: text, position: text, points_for: texts, points_against: texts }).nullish().catch(null),
+  spec: z
+    .object({ given: texts, requirements: z.array(z.object({ what: z.string(), detail: text })).default([]), hand_in: texts, traps: texts })
+    .nullish()
+    .catch(null),
 });
 const intro = { title: text, what_happened: z.string(), taught: z.array(z.object({ idea: z.string(), slide_ids: texts })).default([]) };
-export const homeworkGroupSchema = z.object({ exercises: z.array(homeworkExerciseSchema) });
-export const homeworkSchema = z.object({ ...intro, exercises: z.array(homeworkExerciseSchema) });
-export const homeworkPlanSchema = z.object({
-  ...intro,
-  exercise_plan: z.array(z.object({ label: text, title: text, first_page: z.number(), last_page: z.number(), solution_first_page: z.number().default(0), solution_last_page: z.number().default(0) })),
+const planSchema = z.array(
+  z.object({
+    label: text,
+    title: text,
+    first_page: z.number(),
+    last_page: z.number(),
+    solution_first_page: z.number().default(0),
+    solution_last_page: z.number().default(0),
+    block_types: texts,
+  }),
+);
+export const homeworkGroupSchema = z.object({ items: z.array(homeworkExerciseSchema) });
+export const homeworkSchema = z.object({ ...intro, items: z.array(homeworkExerciseSchema) });
+export const homeworkPlanSchema = z.object({ ...intro, plan: planSchema });
+
+// ---------- exams ----------
+
+const examQuestion = (blockTypes: readonly string[]) =>
+  obj({
+    label: str("The question as the exam names it, e.g. '1', 'Question 2', 'שאלה 3'."),
+    stem: str("Markdown. Text shared by all its parts, word for word. Empty when there's one part."),
+    topic: str("1-4 words."),
+    page: int("Page it starts on."),
+    first_block: str("Id of its first text block, or empty."),
+    last_block: str("Id of its last text block, or empty."),
+    has_figure: { type: "boolean", description: "It can't be answered without a figure, table or code that the text doesn't carry." },
+    parts: arr(
+      obj({
+        label: str("e.g. 'a'. Empty for a question without parts."),
+        asked: str("Markdown. The question word for word, math as LaTeX. Don't add, explain or simplify. Leave printed answers out."),
+        points: { type: "number", description: "0 if not stated." },
+        input: en(["text", "math", "number", "choice", "code", "order"], "How a student would answer it."),
+        options: arr(obj({ text: str(), correct: { type: "boolean" } }), "For input choice, in the exam's order."),
+        number: str("For input number: the right value as a plain number, e.g. 0.0012. Else empty."),
+        unit: str("Its unit, or empty."),
+        order: arr(str(), "For input order: the steps in the right order."),
+        nudge: str("A question back to the student that starts them thinking. Must not name the topic, method or answer."),
+        first_step: str("The first thing to do. Not the rest."),
+        key_idea: str("The idea that unlocks it."),
+        slide_ids: slideIds,
+        answer: str("Markdown. A full answer that would get all the points."),
+        blocks: blocksOf(blockTypes),
+        source: en(["solution", "ai"], "'solution' only when the answer is in the solution provided."),
+        guide: arr(obj({ what: str("What earns these points."), points: { type: "number" } }), "The marking guide, 1-6 items adding up to the part's points."),
+      }),
+      "At least one.",
+    ),
+  });
+const examIntro = {
+  instructions: str("The exam's own instructions in short: materials allowed, how to answer. Empty if none."),
+  minutes: int("Time allowed; 0 if not stated."),
+  rule: str("A choice rule such as 'Answer 4 of 5'. Empty if every question counts."),
+};
+export const examJsonSchema = (blockTypes: readonly string[]) => obj({ ...examIntro, items: arr(examQuestion(blockTypes), "The questions, in order.") });
+export const examPlanJsonSchema = obj({ ...examIntro, plan: paperPlan });
+export const examGroupJsonSchema = (blockTypes: readonly string[]) => obj({ items: arr(examQuestion(blockTypes), "The questions asked for, in order.") });
+
+export const examQuestionSchema = z.object({
+  label: text,
+  stem: text,
+  topic: text,
+  page: z.number().default(0),
+  first_block: text,
+  last_block: text,
+  has_figure: z.boolean().default(false),
+  parts: z
+    .array(
+      z.object({
+        label: text,
+        asked: text,
+        points: z.number().default(0),
+        input: z.string().default("text"),
+        options: z.array(z.object({ text: z.string(), correct: z.boolean().default(false) })).default([]),
+        number: z.union([z.string(), z.number().transform(String)]).default(""),
+        unit: text,
+        order: texts,
+        nudge: text,
+        first_step: text,
+        key_idea: text,
+        slide_ids: texts,
+        answer: text,
+        blocks: z.unknown().optional(),
+        source: z.enum(["solution", "ai"]).catch("ai"),
+        guide: z.array(z.object({ what: z.string(), points: z.number().default(0) })).default([]),
+      }),
+    )
+    .default([]),
 });
+const examIntroShape = { instructions: text, minutes: z.number().default(0), rule: text };
+export const examSchema = z.object({ ...examIntroShape, items: z.array(examQuestionSchema) });
+export const examPlanSchema = z.object({ ...examIntroShape, plan: planSchema });
+export const examGroupSchema = z.object({ items: z.array(examQuestionSchema) });
+
+export const examMarksJsonSchema = obj({
+  marks: arr(
+    obj({
+      id: str(),
+      points: { type: "number", description: "Between 0 and the most this question gives." },
+      feedback: str("Markdown, 1-3 sentences to the student: what was right, and what to fix."),
+      missing: arr(str(), "Points of the guide that weren't met, in a few words each."),
+    }),
+    "One per answer, same ids.",
+  ),
+});
+export const examMarksSchema = z.object({ marks: z.array(z.object({ id: z.string(), points: z.number(), feedback: text, missing: texts })) });

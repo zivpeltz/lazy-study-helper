@@ -12,6 +12,7 @@ export const keys = {
   explanation: (c: string, d: string, p: number) => ["explanation", c, d, p] as const,
   overview: (c: string, d: string) => ["overview", c, d] as const,
   homework: (c: string, d: string) => ["homework", c, d] as const,
+  exam: (c: string, d: string) => ["exam", c, d] as const,
   chat: (c: string, d: string) => ["chat", c, d] as const,
   jobs: ["jobs"] as const,
   glossary: (c: string) => ["glossary", c] as const,
@@ -42,12 +43,14 @@ export function useJobs() {
       if (!justFinished) continue;
       qc.invalidateQueries({ queryKey: keys.courses });
       if (j.courseId) qc.invalidateQueries({ queryKey: keys.course(j.courseId) });
+      if (j.courseId) qc.invalidateQueries({ queryKey: ["exams", j.courseId] });
       if (j.courseId && j.docId) {
         qc.invalidateQueries({ queryKey: keys.doc(j.courseId, j.docId) });
         qc.invalidateQueries({ queryKey: keys.explained(j.courseId, j.docId) });
         qc.invalidateQueries({ queryKey: ["explanation", j.courseId, j.docId] });
         qc.invalidateQueries({ queryKey: keys.overview(j.courseId, j.docId) });
         qc.invalidateQueries({ queryKey: keys.homework(j.courseId, j.docId) });
+        qc.invalidateQueries({ queryKey: keys.exam(j.courseId, j.docId) });
       }
     }
   }, [q.data, qc]);

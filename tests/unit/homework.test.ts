@@ -10,7 +10,8 @@ import type { DocRecord, HomeworkPart, PageInfo } from "../../shared/types.ts";
 const data = fs.mkdtempSync(path.join(os.tmpdir(), "lsh-hw-"));
 process.env.LSH_DATA_DIR = data;
 process.env.LSH_MOCK_AI = "1"; // the fake AI, never a real one
-const { homeworkState, summarizeHomework, toExercise, toPlaces } = await import("../../server/ai/homework.ts");
+const { homeworkState, summarizeHomework, toExercise } = await import("../../server/ai/homework.ts");
+const { toPlaces } = await import("../../server/ai/paper.ts");
 const { homeworkExerciseSchema } = await import("../../server/ai/schemas.ts");
 after(() => fs.rmSync(data, { recursive: true, force: true }));
 
@@ -98,8 +99,8 @@ test("long homework is read in steps, and comes out whole and in order", async (
   const steps: string[] = [];
   let cost = 0;
   const s = await summarizeHomework("c", "hw", { onProgress: (_d, _t, m) => steps.push(m), onCost: (c) => (cost += c) });
-  assert.equal(steps.length, 4); // the structure, then 7 exercises three at a time
-  assert.deepEqual(s.exercises.map((e) => [e.id, e.label]), [1, 2, 3, 4, 5, 6, 7].map((n) => [`ex${n}`, String(n)]));
+  assert.equal(steps.length, 4); // the structure, then 9 exercises three at a time
+  assert.deepEqual(s.exercises.map((e) => [e.id, e.label]), [1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [`ex${n}`, String(n)]));
   assert.ok(Math.abs(s.usage.costUsd - cost) < 1e-9);
   assert.deepEqual(homeworkState("c", "hw"), { summary: s, solutionId: null, stale: false });
 

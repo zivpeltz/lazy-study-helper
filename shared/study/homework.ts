@@ -2,7 +2,7 @@
 // data can fill. Pure logic, shared by the server and the web UI.
 import type { DocRecord, HomeworkExercise, HomeworkLayout, HomeworkPart } from "../types.ts";
 
-export const LAYOUTS: HomeworkLayout[] = ["cards", "staircase", "proof", "blueprint", "sheet", "lab", "argument"];
+export const LAYOUTS: HomeworkLayout[] = ["cards", "staircase", "proof", "blueprint", "sheet", "lab", "argument", "spec"];
 
 /** The layouts this exercise has the data for. Cards always works. */
 export function layoutsFor(ex: Omit<HomeworkExercise, "layout">): HomeworkLayout[] {
@@ -15,6 +15,7 @@ export function layoutsFor(ex: Omit<HomeworkExercise, "layout">): HomeworkLayout
     sheet: ex.parts.length > 0 && ex.parts.every((p) => p.options.length >= 2 && p.options.some((o) => o.correct)),
     lab: Boolean(ex.lab?.question && ex.lab.result),
     argument: Boolean(ex.argument?.position && ex.argument.pro.length + ex.argument.con.length > 0),
+    spec: Boolean(ex.spec?.requirements.length),
   };
   return LAYOUTS.filter((l) => fits[l]);
 }
@@ -70,21 +71,21 @@ function words(name: string): string[] {
 
 export const isSolutionName = (name: string): boolean => words(name).some((w) => SOLUTION.test(w));
 
-function signature(name: string): { number: string | null; rest: string[] } {
+function signature(name: string): { number: string | null; year: string | undefined; rest: string[] } {
   const ws = words(name).filter((w) => !SOLUTION.test(w) && !FILLER.test(w));
   const numbers = ws.filter((w) => /^\d+$/.test(w) && !/^(19|20)\d\d$/.test(w)).map((n) => String(Number(n)));
-  return { number: numbers[0] ?? null, rest: ws.filter((w) => !/^\d+$/.test(w)) };
+  return { number: numbers[0] ?? null, year: ws.find((w) => /^(19|20)\d\d$/.test(w)), rest: ws.filter((w) => !/^\d+$/.test(w)) };
 }
 
-/** The file that looks like this homework's solution: the same number, marked as a solution. */
+/** The file that looks like the solution of this homework or exam: the same number, marked as a solution. */
 export function guessSolution(homework: DocRecord, docs: DocRecord[]): DocRecord | null {
   if (isSolutionName(homework.title)) return null;
   const hw = signature(homework.title);
   let best: { doc: DocRecord; score: number } | null = null;
   for (const doc of docs) {
-    if (doc.id === homework.id || doc.role === "slides" || doc.role === "exam" || doc.status !== "ready" || !isSolutionName(doc.title)) continue;
+    if (doc.id === homework.id || doc.role === "slides" || (doc.role === "exam") !== (homework.role === "exam") || doc.status !== "ready" || !isSolutionName(doc.title)) continue;
     const s = signature(doc.title);
-    if (s.number !== hw.number) continue;
+    if (s.number !== hw.number || (s.year && hw.year && s.year !== hw.year)) continue;
     const shared = s.rest.filter((w) => hw.rest.includes(w)).length;
     const sameName = s.rest.length === hw.rest.length && shared === s.rest.length;
     const sameSection = doc.sectionId === homework.sectionId;
@@ -103,11 +104,11 @@ export function solutionFor(homework: DocRecord, docs: DocRecord[]): DocRecord |
   return chosen || guessSolution(homework, docs);
 }
 
-/** Each solution file and the homework it belongs to. */
+/** Each solution file and the homework or exam it belongs to. */
 export function solutionOwners(docs: DocRecord[]): Map<string, DocRecord> {
   const out = new Map<string, DocRecord>();
   for (const d of docs) {
-    if (d.role !== "homework" || d.status !== "ready") continue;
+    if ((d.role !== "homework" && d.role !== "exam") || d.status !== "ready") continue;
     const s = solutionFor(d, docs);
     if (s && !out.has(s.id)) out.set(s.id, d);
   }

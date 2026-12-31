@@ -18,6 +18,8 @@ export interface E2EState {
   /** Courses with a homework and its solution: one in English, one explained in Hebrew. */
   homework: { courseId: string; docId: string; solutionId: string };
   homeworkHebrew: { courseId: string; docId: string; solutionId: string };
+  /** Courses with an exam and its solution. The tests that change an attempt each have their own. */
+  exams: Record<"flow" | "help" | "results" | "layout" | "hebrew", { courseId: string; docId: string; solutionId: string }>;
 }
 
 const api = `http://localhost:${E2E_PORT}/api`;
@@ -73,7 +75,22 @@ export default async function globalSetup(_: FullConfig) {
     return { courseId: c.id, docId: hw.id, solutionId: sol.id };
   };
 
+  const withExam = async (name: string, explanationLanguage = "English") => {
+    const c = await call<{ id: string }>("POST", "/courses", { name, explanationLanguage });
+    await upload("Lecture 3 - Gradient Descent.pdf", "slides", c.id);
+    const exam = await upload("Exam 2024.pdf", "exam", c.id);
+    const sol = await upload("Exam 2024 solution.pdf", "exam", c.id);
+    return { courseId: c.id, docId: exam.id, solutionId: sol.id };
+  };
+
   const state: E2EState = {
+    exams: {
+      flow: await withExam("Exam flow"),
+      help: await withExam("Exam help"),
+      results: await withExam("Exam results"),
+      layout: await withExam("Exam layout"),
+      hebrew: await withExam("Exam in Hebrew", "Hebrew"),
+    },
     homework: await withHomework("Homework", "English"),
     homeworkHebrew: await withHomework("Homework in Hebrew", "Hebrew"),
     courseId: course.id,

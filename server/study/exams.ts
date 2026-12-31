@@ -1,6 +1,7 @@
 // Past exams: split each one into questions and find the slides that cover each question.
 // Keyword matching (BM25) on the slides and their explanations, no AI call.
 import { listDocs, getPages } from "../store/courses.ts";
+import { solutionOwners } from "../../shared/study/homework.ts";
 import { searchSlides } from "./search.ts";
 import type { ExamMap, ExamQuestion } from "../../shared/types.ts";
 
@@ -45,7 +46,8 @@ export function splitQuestions(pages: { text: string }[]): Piece[] {
 
 export function examMap(courseId: string): ExamMap {
   const docs = listDocs(courseId);
-  const exams = docs.filter((d) => d.role === "exam" && d.status === "ready");
+  const solutions = solutionOwners(docs);
+  const exams = docs.filter((d) => d.role === "exam" && d.status === "ready" && !solutions.has(d.id));
   const deckCount = new Map<string, number>();
   const out: ExamMap["exams"] = [];
   for (const exam of exams) {

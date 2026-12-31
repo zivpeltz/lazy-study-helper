@@ -7,6 +7,7 @@ import { WEB_DIST } from "./config.ts";
 import { settingsRouter } from "./routes/settings.ts";
 import { updateRouter } from "./routes/update.ts";
 import { studyRouter } from "./routes/study.ts";
+import { examRouter } from "./routes/exam.ts";
 import { coursesRouter } from "./routes/courses.ts";
 import { jobsRouter } from "./routes/jobs.ts";
 import { driveRouter } from "./routes/drive.ts";
@@ -40,6 +41,7 @@ export function createApp() {
   app.use(express.json({ limit: "20mb" }));
 
   app.use("/api/settings", settingsRouter);
+  app.use("/api/courses/:courseId/docs/:docId/exam", examRouter);
   app.use("/api/courses/:courseId", studyRouter);
   app.use("/api/courses", coursesRouter);
   app.use("/api/jobs", jobsRouter);
